@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- Proveedores iniciales (los de la evaluación de la tesis). La API key se agrega en el menú
+         Chatbot → Proveedores de IA, donde también se pueden crear otros proveedores. -->
+    <record id="llm_provider_gemini" model="chatbot.llm.provider" forcecreate="0">
+        <field name="name">Google Gemini</field>
+        <field name="code">gemini</field>
+        <field name="sequence">1</field>
+        <field name="template">gemini</field>
+        <field name="api_type">gemini</field>
+        <field name="base_url">https://generativelanguage.googleapis.com/v1beta</field>
+        <field name="json_mode">json_schema</field>
+        <field name="pricing_url">https://ai.google.dev/gemini-api/docs/pricing</field>
+        <field name="docs_url">https://ai.google.dev/gemini-api/docs/structured-output</field>
+    </record>
+    <record id="llm_provider_groq" model="chatbot.llm.provider" forcecreate="0">
+        <field name="name">Groq</field>
+        <field name="code">groq</field>
+        <field name="sequence">2</field>
+        <field name="template">groq</field>
+        <field name="api_type">openai</field>
+        <field name="base_url">https://api.groq.com/openai/v1</field>
+        <field name="json_mode">json_object</field>
+        <field name="pricing_url">https://groq.com/pricing</field>
+        <field name="docs_url">https://console.groq.com/docs/structured-outputs</field>
+    </record>
+</odoo>

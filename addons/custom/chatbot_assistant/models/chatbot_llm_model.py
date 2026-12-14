@@ -4,12 +4,8 @@ import logging
 from odoo import api, fields, models, _
 
 from ..services import llm_client
-from ..services.llm_client import DEFAULT_GEMINI_MODEL, DEFAULT_GROQ_MODEL
 
 _logger = logging.getLogger(__name__)
-
-PROVIDERS = [("gemini", "Google Gemini"), ("groq", "Groq")]
-RECOMMENDED = {"gemini": DEFAULT_GEMINI_MODEL, "groq": DEFAULT_GROQ_MODEL}
 
 
 class ChatbotLlmModel(models.Model):
@@ -20,7 +16,9 @@ class ChatbotLlmModel(models.Model):
     _order = "provider, recommended desc, model_id"
     _rec_name = "model_id"
 
-    provider = fields.Selection(PROVIDERS, string="Proveedor", required=True, index=True)
+    # Código del proveedor (chatbot.llm.provider.code): el catálogo admite cualquier proveedor configurado.
+    provider = fields.Char(string="Código del proveedor", required=True, index=True)
+    provider_name = fields.Char(string="Proveedor", compute="_compute_provider_name")
     model_id = fields.Char(string="ID del modelo", required=True, index=True)
     display_name_api = fields.Char(string="Nombre")
     description = fields.Char(string="Descripción")
@@ -52,7 +50,13 @@ class ChatbotLlmModel(models.Model):
     @api.depends("provider", "model_id")
     def _compute_recommended(self):
         for record in self:
-            record.recommended = RECOMMENDED.get(record.provider) == record.model_id
+            record.recommended = llm_client.default_model_for(record.provider) == record.model_id
+
+    @api.depends("provider")
+    def _compute_provider_name(self):
+        Provider = self.env["chatbot.llm.provider"].sudo()
+        for record in self:
+            record.provider_name = Provider._label(record.provider)
 
     @api.depends("model_id", "recommended", "available")
     def _compute_display_name(self):
@@ -144,7 +148,7 @@ class ChatbotLlmModel(models.Model):
             configs.append(fallback)
         done = {}
         for config in configs:
-            if not config["api_key"] or config["provider"] in done:
+            if not llm_client._has_key(config) or config["provider"] in done:
                 continue
             try:
                 models_data = llm_client.list_models(config)

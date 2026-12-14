@@ -439,3 +439,27 @@ Aplicar cuando cada cambio esté implementado (ver `SEGUIMIENTO_CAMBIOS.md`, pun
   nombre, así que cambiarlo no rompe la detección del chat.
 - **En la tesis (cuando se implemente):** mencionarlo en el Sprint 6 (configuración) o en Recomendaciones como
   adaptación a cada empresa sin modificar código.
+
+## 9. Sprint 10: proveedores de IA configurables (implementado, PR #26)
+
+Observación del tribunal en la presentación de avances: una empresa valora poder cambiar de proveedor o de
+modelo sin contratar a un técnico, tener varios proveedores de IA y elegir cuáles dos usa (principal y
+respaldo). Se implementó en la versión 18.0.1.15.0 del módulo (detalle en `SEGUIMIENTO_CAMBIOS.md`).
+
+**Qué agregar al documento de la tesis**
+- [ ] Capítulo 4: **Sprint 10. Proveedores de IA configurables**, con el objetivo (observación del tribunal),
+      el menú Proveedores de IA, las plantillas, la API compatible con OpenAI, los modos JSON y la migración
+      de las claves; una captura del menú y otra de Ajustes.
+- [ ] Capítulo 3, planificación de sprints: agregar el Sprint 10.
+- [ ] Tabla 32 (decisiones de diseño), fila «Qué modelo de lenguaje usar»: proveedores configurables por el
+      administrador (Gemini con su API y cualquier proveedor compatible con OpenAI), principal y respaldo.
+- [ ] Tabla de modos JSON por proveedor, con los datos de su documentación oficial (diciembre de 2026):
+      Gemini (esquema), Groq (esquema estricto en gpt-oss-20b, gpt-oss-120b y qwen3.8-27b; modo JSON en el
+      resto), OpenAI y Mistral (esquema), DeepSeek (solo modo JSON), OpenRouter (esquema solo en algunos
+      modelos), Ollama local (modo JSON; esquema en su API propia; su nube no admite salidas estructuradas).
+- [ ] 5.4 Pruebas: 153 pruebas en Odoo (antes 141) y las unitarias nuevas.
+- [ ] 5.9 Limitaciones: los proveedores nuevos se probaron con pruebas simuladas; antes de usar un modelo nuevo
+      en producción conviene evaluarlo con el conjunto de 106 consultas (los resultados del Capítulo 5 son de
+      los cinco modelos evaluados).
+- [ ] Recomendaciones: quitar la idea de «agregar proveedores» si estaba como trabajo futuro; mantener la de
+      un plan de pago o un modelo local (ahora configurable con la plantilla de Ollama).

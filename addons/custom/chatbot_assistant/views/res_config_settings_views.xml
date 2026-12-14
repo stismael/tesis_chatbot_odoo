@@ -12,15 +12,19 @@
                         <setting string="Activar asistente" help="Si se desactiva, el chat no enviará consultas al LLM.">
                             <field name="chatbot_active"/>
                         </setting>
-                        <setting string="Proveedor" help="Gemini (Google AI Studio) es la opción recomendada para la tesis (free tier).">
+                        <setting string="Proveedor"
+                                 help="Proveedores configurados en Chatbot → Proveedores de IA, donde se agregan otros (OpenAI, Mistral, DeepSeek, OpenRouter, Ollama…) y se guarda la API Key de cada uno.">
                             <field name="chatbot_provider"/>
-                        </setting>
-                        <setting string="API Key"
-                                 help="Obligatoria para listar modelos y chatear. Al cambiar de proveedor el campo se vacía: pegue la clave del proveedor elegido (Gemini: Google AI Studio; Groq: console.groq.com, gsk_...). No use el .env del Docker.">
-                            <field name="chatbot_api_key" password="True" placeholder="Pegue aquí la API Key del proveedor elegido"/>
+                            <div class="text-muted small mt4">
+                                <field name="chatbot_provider_key_status" class="d-inline"/>
+                            </div>
+                            <div class="mt4">
+                                <button name="action_chatbot_open_providers" type="object"
+                                        string="Proveedores de IA" icon="oi-arrow-right" class="btn-link p-0"/>
+                            </div>
                         </setting>
                         <setting string="Modelo"
-                                 help="Solo modelos de texto del proveedor elegido. «Probar conexión» y «Actualizar modelos» usan los valores del formulario sin pedir Guardar. Al Guardar sí se vuelve a probar si cambió proveedor, key o modelo.">
+                                 help="Solo modelos de texto del proveedor elegido. «Probar conexión» y «Actualizar modelos» usan los valores del formulario sin pedir Guardar. Al Guardar sí se vuelve a probar si cambió el proveedor o el modelo.">
                             <field name="chatbot_llm_model_id" options="{'no_create': True, 'no_open': True}"
                                    invisible="not chatbot_catalog_count"/>
                             <field name="chatbot_model" invisible="chatbot_catalog_count"/>
@@ -33,7 +37,7 @@
                             <div class="text-muted small mt4">
                                 Catálogo actualizado: <field name="chatbot_models_synced" class="d-inline"/>.
                                 La gratuidad es una estimación (la API no la informa):
-                                <field name="chatbot_pricing_url" widget="url" class="d-inline" text="ver precios del proveedor"/>
+                                <field name="chatbot_pricing_url" widget="url" class="d-inline" text="ver precios del proveedor" invisible="not chatbot_pricing_url"/>
                             </div>
                             <div class="mt8">
                                 <button name="action_chatbot_sync_models"
@@ -70,15 +74,14 @@
                             <field name="chatbot_fallback_active"/>
                         </setting>
                         <setting string="Proveedor" invisible="not chatbot_fallback_active"
-                                 help="Proveedor del modelo de respaldo.">
+                                 help="Proveedor del modelo de respaldo; usa la API Key guardada en Proveedores de IA. Se recomienda un proveedor distinto del principal.">
                             <field name="chatbot_fallback_provider"/>
-                        </setting>
-                        <setting string="API Key" invisible="not chatbot_fallback_active"
-                                 help="Clave del proveedor de respaldo. Si es el mismo proveedor que el principal, puede quedar vacía y se usa la del principal.">
-                            <field name="chatbot_fallback_api_key" password="True" placeholder="Pegue aquí la API Key del proveedor de respaldo"/>
+                            <div class="text-muted small mt4">
+                                <field name="chatbot_fallback_provider_key_status" class="d-inline"/>
+                            </div>
                         </setting>
                         <setting string="Modelo" invisible="not chatbot_fallback_active"
-                                 help="Solo modelos de texto del proveedor de respaldo. Al Guardar se prueba la conexión si se activó el respaldo o cambió su proveedor, key o modelo.">
+                                 help="Solo modelos de texto del proveedor de respaldo. Al Guardar se prueba la conexión si se activó el respaldo o cambió su proveedor o modelo.">
                             <field name="chatbot_fallback_llm_model_id" options="{'no_create': True, 'no_open': True}"
                                    invisible="not chatbot_fallback_catalog_count"/>
                             <field name="chatbot_fallback_model" invisible="chatbot_fallback_catalog_count"/>
@@ -91,7 +94,7 @@
                             <div class="text-muted small mt4">
                                 Catálogo actualizado: <field name="chatbot_fallback_models_synced" class="d-inline"/>.
                                 La gratuidad es una estimación (la API no la informa):
-                                <field name="chatbot_fallback_pricing_url" widget="url" class="d-inline" text="ver precios del proveedor"/>
+                                <field name="chatbot_fallback_pricing_url" widget="url" class="d-inline" text="ver precios del proveedor" invisible="not chatbot_fallback_pricing_url"/>
                             </div>
                             <div class="mt8">
                                 <button name="action_chatbot_fallback_sync_models"

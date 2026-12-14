@@ -22,7 +22,7 @@ class TestSpeed(ChatbotCase):
     def setUp(self):
         super().setUp()
         self.ICP = self.env["ir.config_parameter"].sudo()
-        self.ICP.set_param("chatbot_assistant.api_key", "clave-de-prueba")
+        self.env.ref("chatbot_assistant.llm_provider_gemini").api_key = "clave-de-prueba"
 
     def test_el_orquestador_envia_el_esquema_de_respuesta(self):
         session = self.env["chatbot.session"].create({"name": "esquema"})

@@ -3,18 +3,11 @@ from odoo import api, fields, models, _
 from odoo.exceptions import UserError
 
 from ..services import llm_client
-from ..services.llm_client import (
-    DEFAULT_GEMINI_MODEL,
-    DEFAULT_GROQ_MODEL,
-    DEFAULT_TIMEOUT,
-    PRICING_URLS,
-    LLMClientError,
-)
-from .chatbot_llm_model import PROVIDERS, RECOMMENDED
+from ..services.llm_client import DEFAULT_TIMEOUT, LLMClientError
 
-PROVIDER_LABELS = dict(PROVIDERS)
-# Campos que, al cambiar, obligan a probar la conexión antes de guardar.
-CONNECTION_KEYS = ("provider", "api_key", "model")
+# Campos que, al cambiar, obligan a probar la conexión antes de guardar. La API key, la URL y el modo
+# JSON se configuran en cada proveedor (menú Proveedores de IA), que tiene su propio botón de prueba.
+CONNECTION_KEYS = ("provider", "model")
 # Errores que indican una configuración que nunca funcionará: impiden guardar aunque el otro modelo responda.
 CONFIG_ERROR_CODES = ("auth", "model", "model_not_found", "missing_key", "missing_model")
 
@@ -32,22 +25,19 @@ class ResConfigSettings(models.TransientModel):
     # Sin config_parameter: Odoo borra el parámetro de un booleano en False y, al no existir, el
     # asistente volvía a leerse como activo. Se guarda siempre como "True" / "False".
     chatbot_active = fields.Boolean(string="Chatbot activo", default=True)
+    # Proveedores: los configurados en el menú Proveedores de IA (la empresa puede agregar los que quiera).
     chatbot_provider = fields.Selection(
-        selection=PROVIDERS,
+        selection="_chatbot_provider_selection",
         string="Proveedor LLM",
         config_parameter="chatbot_assistant.provider",
         default="gemini",
     )
-    chatbot_api_key = fields.Char(
-        string="API Key",
-        config_parameter="chatbot_assistant.api_key",
-        groups="base.group_system,chatbot_assistant.group_chatbot_manager",
-    )
+    chatbot_provider_key_status = fields.Char(compute="_compute_chatbot_key_status")
     chatbot_model = fields.Char(
         string="ID del modelo",
         config_parameter="chatbot_assistant.model",
-        default=DEFAULT_GEMINI_MODEL,
-        help="ID técnico del modelo (ej. gemini-2.5-flash).",
+        default=llm_client.DEFAULT_GEMINI_MODEL,
+        help="ID técnico del modelo (ej. gemini-3.1-flash-lite).",
     )
     chatbot_llm_model_id = fields.Many2one(
         "chatbot.llm.model",
@@ -71,20 +61,16 @@ class ResConfigSettings(models.TransientModel):
     # Modelo de respaldo: responde cuando el principal no está disponible.
     chatbot_fallback_active = fields.Boolean(string="Usar modelo de respaldo", default=False)
     chatbot_fallback_provider = fields.Selection(
-        selection=PROVIDERS,
+        selection="_chatbot_provider_selection",
         string="Proveedor de respaldo",
         config_parameter="chatbot_assistant.fallback_provider",
         default="groq",
     )
-    chatbot_fallback_api_key = fields.Char(
-        string="API Key de respaldo",
-        config_parameter="chatbot_assistant.fallback_api_key",
-        groups="base.group_system,chatbot_assistant.group_chatbot_manager",
-    )
+    chatbot_fallback_provider_key_status = fields.Char(compute="_compute_chatbot_key_status")
     chatbot_fallback_model = fields.Char(
         string="ID del modelo de respaldo",
         config_parameter="chatbot_assistant.fallback_model",
-        default=DEFAULT_GROQ_MODEL,
+        default=llm_client.DEFAULT_GROQ_MODEL,
     )
     chatbot_fallback_llm_model_id = fields.Many2one(
         "chatbot.llm.model",
@@ -123,6 +109,44 @@ class ResConfigSettings(models.TransientModel):
         help="Los registros de auditoría más antiguos se borran cada día. 0 = conservar todo.",
     )
 
+    @api.model
+    def _chatbot_provider_selection(self):
+        providers = self.env["chatbot.llm.provider"].sudo().search([])
+        return [(p.code, p.name) for p in providers] or [("gemini", "Google Gemini"), ("groq", "Groq")]
+
+    def _chatbot_provider(self, slot):
+        code = self._chatbot_get(slot, "provider") or ("gemini" if slot == "primary" else "groq")
+        return code, self.env["chatbot.llm.provider"].sudo().with_context(active_test=False).search(
+            [("code", "=", code)], limit=1)
+
+    def _chatbot_label(self, code):
+        return self.env["chatbot.llm.provider"].sudo()._label(code)
+
+    def _chatbot_recommended(self, provider):
+        """Modelo sugerido al elegir un proveedor: el recomendado de su plantilla o el primero del catálogo."""
+        Model = self.env["chatbot.llm.model"]
+        recommended = llm_client.default_model_for(provider)
+        if recommended:
+            return recommended
+        return Model.search([("provider", "=", provider), ("available", "=", True)], limit=1).model_id or ""
+
+    @api.depends("chatbot_provider", "chatbot_fallback_provider")
+    def _compute_chatbot_key_status(self):
+        for record in self:
+            for slot in SLOTS:
+                code, provider = record._chatbot_provider(slot)
+                if not provider:
+                    status = _("El proveedor no está configurado.")
+                elif provider.requires_key and not provider.has_api_key:
+                    status = _("Falta la API Key de %s: agréguela en Proveedores de IA.") % provider.name
+                else:
+                    status = _("API Key configurada · %(api)s · %(mode)s") % {
+                        "api": dict(llm_client.API_TYPES)[provider.api_type],
+                        "mode": dict(llm_client.JSON_MODES)[provider.json_mode]
+                        if provider.api_type == "openai" else _("esquema JSON de Gemini"),
+                    }
+                record._chatbot_set(slot, "provider_key_status", status)
+
     # ------------------------------------------------------------------ utilidades por modelo
     def _chatbot_get(self, slot, name):
         return self[SLOTS[slot]["field"] % name]
@@ -159,18 +183,18 @@ class ResConfigSettings(models.TransientModel):
                 record._chatbot_set(slot, "catalog_count", count)
                 record._chatbot_set(slot, "models_synced",
                                     ICP.get_param("chatbot_assistant.models_synced_%s" % provider) or _("Nunca"))
-                record._chatbot_set(slot, "pricing_url", PRICING_URLS.get(provider))
+                record._chatbot_set(slot, "pricing_url", record._chatbot_provider(slot)[1].pricing_url or False)
+                label = record._chatbot_label(provider)
                 current = Model._find(provider, record._chatbot_get(slot, "model"))
                 record._chatbot_set(slot, "model_warning", (
-                    _("El modelo configurado ya no está disponible en %s. Elige otro.") % PROVIDER_LABELS[provider]
+                    _("El modelo configurado ya no está disponible en %s. Elige otro.") % label
                     if current and not current.available else False
                 ))
                 # Tras instalar solo hay 1 modelo semilla por proveedor; hace falta sincronizar.
                 record._chatbot_set(slot, "catalog_hint", _(
                     "Solo hay %(count)s modelo(s) de %(provider)s en el catálogo. "
-                    "Pegue la API Key de %(provider)s y pulse «Actualizar modelos» "
-                    "(no hace falta Guardar antes)."
-                ) % {"count": count, "provider": PROVIDER_LABELS[provider]} if count <= 1 else False)
+                    "Pulse «Actualizar modelos» (no hace falta Guardar antes)."
+                ) % {"count": count, "provider": label} if count <= 1 else False)
 
     def _compute_chatbot_llm_status(self):
         Log = self.env["chatbot.query.log"].sudo()
@@ -215,72 +239,35 @@ class ResConfigSettings(models.TransientModel):
 
     # ------------------------------------------------------------------ configuración en uso
     def _chatbot_runtime_config(self, check_format=True, slot="primary"):
-        """Config desde el formulario; si la key viene vacía, usa la guardada solo si el proveedor coincide."""
+        """Configuración del formulario: proveedor y modelo elegidos, con los datos de conexión del proveedor."""
         self.ensure_one()
         default_provider = "gemini" if slot == "primary" else "groq"
         provider = self._chatbot_get(slot, "provider") or default_provider
-        api_key = (self._chatbot_get(slot, "api_key") or "").strip()
-        if not api_key:
-            # En Ajustes, los campos password a menudo llegan vacíos si no se vuelven a pegar.
-            # Solo reutilizar la key guardada cuando el proveedor del formulario es el mismo.
-            saved = self._chatbot_saved(slot)
-            if saved["provider"] == provider:
-                api_key = (saved["api_key"] or "").strip()
-        if not api_key and slot == "fallback" and provider == (self.chatbot_provider or "gemini"):
-            # Respaldo del mismo proveedor sin key propia: usa la del modelo principal.
-            api_key = self._chatbot_runtime_config(check_format=False)["api_key"]
-        if check_format:
-            self._chatbot_check_api_key_format(provider, api_key)
-        default_model = DEFAULT_GEMINI_MODEL if provider == "gemini" else DEFAULT_GROQ_MODEL
-        model = (self._chatbot_get(slot, "model") or default_model).strip()
+        model = (self._chatbot_get(slot, "model") or llm_client.default_model_for(provider)).strip()
         selected = self._chatbot_get(slot, "llm_model_id")
         if selected and selected.provider == provider:
             # El desplegable manda: el campo de texto solo se sincroniza con el onchange del formulario.
             model = selected.model_id
         return {
+            **llm_client.provider_connection(self.env, provider),
             "provider": provider,
-            "api_key": api_key,
             "model": model,
             "temperature": self.chatbot_temperature if self.chatbot_temperature is not None else 0.1,
             "timeout": self.chatbot_timeout or DEFAULT_TIMEOUT,
         }
 
-    def _chatbot_check_api_key_format(self, provider, api_key):
-        """Avisa si la key parece del proveedor equivocado (Gemini vs Groq)."""
-        if not api_key:
-            return
-        key = api_key.strip()
-        if provider == "groq" and key.startswith("AIza"):
+    def _chatbot_check_key(self, config, label=""):
+        if not llm_client._has_key(config):
             raise UserError(_(
-                "Esa API Key parece de Google Gemini (empieza por AIza), pero el proveedor "
-                "elegido es Groq.\n\n"
-                "1. En console.groq.com cree una clave (empieza por gsk_).\n"
-                "2. Péguela de nuevo en el campo API Key.\n"
-                "3. Pulse «Probar conexión» o «Actualizar modelos»."
-            ))
-        if provider == "gemini" and key.startswith("gsk_"):
-            raise UserError(_(
-                "Esa API Key parece de Groq (empieza por gsk_), pero el proveedor "
-                "elegido es Google Gemini.\n\n"
-                "Use una clave de Google AI Studio o cambie el proveedor a Groq."
-            ))
-        if provider == "groq" and not key.startswith("gsk_"):
-            raise UserError(_(
-                "La API Key de Groq suele empezar por gsk_. "
-                "Vuelva a pegarla completa (sin espacios) y pruebe de nuevo.\n"
-                "Si acaba de cambiar de Gemini a Groq, el campo a veces no envía la clave "
-                "antigua: hay que pegar la de Groq otra vez."
-            ))
+                "Falta la API Key de %(provider)s%(label)s. Agréguela en Chatbot → Proveedores de IA."
+            ) % {"provider": config.get("provider_label") or config["provider"], "label": label})
 
     # ------------------------------------------------------------------ botones
     def _chatbot_sync_models(self, slot):
         """Trae el listado vigente del proveedor elegido y sincroniza el catálogo."""
         self.ensure_one()
         config = self._chatbot_runtime_config(slot=slot)
-        if not config.get("api_key"):
-            raise UserError(_(
-                "Pegue la API Key del proveedor elegido antes de actualizar modelos."
-            ))
+        self._chatbot_check_key(config)
         try:
             models_data = llm_client.list_models(config)
         except LLMClientError as exc:
@@ -289,7 +276,7 @@ class ResConfigSettings(models.TransientModel):
         message = _(
             "%(provider)s: %(total)s modelos de texto. Nuevos: %(added)s · actualizados: %(updated)s · "
             "reactivados: %(reactivated)s · no disponibles: %(unavailable)s."
-        ) % dict(counts, provider=PROVIDER_LABELS[config["provider"]], total=len(models_data))
+        ) % dict(counts, provider=config["provider_label"], total=len(models_data))
         return {
             "type": "ir.actions.client",
             "tag": "display_notification",
@@ -304,10 +291,7 @@ class ResConfigSettings(models.TransientModel):
     def _chatbot_test_connection(self, slot):
         self.ensure_one()
         config = self._chatbot_runtime_config(slot=slot)
-        if not config.get("api_key"):
-            raise UserError(_(
-                "Pegue la API Key del proveedor elegido antes de probar la conexión."
-            ))
+        self._chatbot_check_key(config)
         try:
             result = llm_client.test_connection(config)
         except LLMClientError as exc:
@@ -356,9 +340,9 @@ class ResConfigSettings(models.TransientModel):
     # ------------------------------------------------------------------ cambio de proveedor
     def _chatbot_apply_provider_change(self, slot):
         """
-        Al cambiar a otro proveedor: modelo recomendado y API Key vacía (cada proveedor tiene la suya).
+        Al cambiar a otro proveedor se propone su modelo recomendado (o el primero de su catálogo).
         Si el proveedor es el guardado (al abrir Ajustes, Odoo ejecuta este onchange, o al volver al
-        proveedor original), se muestra la configuración guardada en lugar de reemplazarla.
+        proveedor original), se muestra el modelo guardado en lugar de reemplazarlo.
         """
         provider = self._chatbot_get(slot, "provider") or ("gemini" if slot == "primary" else "groq")
         saved = self._chatbot_saved(slot)
@@ -366,12 +350,10 @@ class ResConfigSettings(models.TransientModel):
         if provider == saved["provider"]:
             self._chatbot_set(slot, "model", saved["model"])
             self._chatbot_set(slot, "llm_model_id", Model._find(provider, saved["model"]))
-            self._chatbot_set(slot, "api_key", saved["api_key"] or False)
             return
-        self._chatbot_set(slot, "model", RECOMMENDED[provider])
-        self._chatbot_set(slot, "llm_model_id", Model._find(provider, RECOMMENDED[provider]))
-        # Evita reutilizar la key del proveedor anterior (password a menudo no se reenvía bien).
-        self._chatbot_set(slot, "api_key", False)
+        model = self._chatbot_recommended(provider)
+        self._chatbot_set(slot, "model", model)
+        self._chatbot_set(slot, "llm_model_id", Model._find(provider, model))
         self._chatbot_set(slot, "last_verified", False)
 
     @api.onchange("chatbot_provider")
@@ -392,12 +374,6 @@ class ResConfigSettings(models.TransientModel):
         """
         for record in self:
             for slot in SLOTS:
-                saved = record._chatbot_saved(slot)
-                provider = record._chatbot_get(slot, "provider") or ("gemini" if slot == "primary" else "groq")
-                if not (record._chatbot_get(slot, "api_key") or "").strip() and provider == saved["provider"]:
-                    # El campo llega vacío si se cambió de proveedor y se volvió al original sin pegar la
-                    # clave: se conserva la guardada en lugar de borrarla.
-                    record._chatbot_set(slot, "api_key", saved["api_key"] or False)
                 selected = record._chatbot_get(slot, "llm_model_id")
                 if selected:
                     record._chatbot_set(slot, "model", selected.model_id)
@@ -458,8 +434,7 @@ class ResConfigSettings(models.TransientModel):
                     "El modelo de respaldo es el mismo que el principal (%s). Elija otro modelo o, mejor, "
                     "otro proveedor, para que una caída del principal no afecte también al respaldo."
                 ) % config["model"])
-        self._chatbot_check_api_key_format(config["provider"], config["api_key"])
-        provider_label = PROVIDER_LABELS[config["provider"]]
+        provider_label = config["provider_label"]
         Model = self.env["chatbot.llm.model"]
         if not Model._find(config["provider"], config["model"]) and Model.search_count([
             ("provider", "!=", config["provider"]), ("model_id", "=", config["model"]),
@@ -467,9 +442,15 @@ class ResConfigSettings(models.TransientModel):
             raise UserError(_("El modelo '%(model)s' no pertenece a %(provider)s.") % {
                 "model": config["model"], "provider": provider_label,
             })
-        if not config["api_key"]:
-            raise UserError(_("No se guardó la configuración: falta la API Key%s.") % label)
+        if not llm_client._has_key(config):
+            raise UserError(_(
+                "No se guardó la configuración: falta la API Key de %(provider)s%(label)s. "
+                "Agréguela en Chatbot → Proveedores de IA."
+            ) % {"provider": provider_label, "label": label})
         return config
+
+    def action_chatbot_open_providers(self):
+        return self.env["ir.actions.act_window"]._for_xml_id("chatbot_assistant.action_chatbot_llm_provider")
 
     def _chatbot_try_connection(self, slot, config, raise_config=True, mark=True):
         """

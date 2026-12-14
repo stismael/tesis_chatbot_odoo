@@ -1,6 +1,6 @@
 {
     "name": "Chatbot Assistant",
-    "version": "18.0.1.14.0",
+    "version": "18.0.1.15.0",
     "category": "Productivity",
     "summary": "Asistente conversacional en Discuss (estilo OdooBot) para Odoo 18",
     "description": """
@@ -8,7 +8,7 @@
 
         - Aparece en Direct Messages como "Asistente ERP" (igual que OdooBot)
         - NL -> JSON (LLM) -> validación -> ORM
-        - API key en Ajustes del módulo
+        - Proveedores de IA configurables (Gemini, Groq u otros compatibles con OpenAI)
         - Memoria corta y auditoría
     """,
     "author": "Odoo18 Community Chatbot Project",
@@ -31,8 +31,10 @@
         "data/chatbot_bot_data.xml",
         "data/ir_cron.xml",
         "data/chatbot_intent_permission_data.xml",
+        "data/chatbot_llm_provider_data.xml",
         "data/chatbot_llm_model_data.xml",
         "data/chatbot_result_actions.xml",
+        "views/chatbot_llm_provider_views.xml",
         "views/chatbot_llm_model_views.xml",
         "views/res_config_settings_views.xml",
         "views/chatbot_llm_result_wizard_views.xml",

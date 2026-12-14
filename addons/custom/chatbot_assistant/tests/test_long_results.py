@@ -28,7 +28,7 @@ class TestLongResults(ChatbotCase):
         cls.more_invoices = cls.env["account.move"]
         for day in range(1, 8):
             cls.more_invoices |= cls._create_invoice(cls.customer, "2026-09-%02d" % day, 1)
-        cls.env["ir.config_parameter"].sudo().set_param("chatbot_assistant.api_key", "clave-de-prueba")
+        cls.env.ref("chatbot_assistant.llm_provider_gemini").api_key = "clave-de-prueba"
 
     def setUp(self):
         super().setUp()

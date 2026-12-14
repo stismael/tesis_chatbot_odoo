@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_chatbot_llm_provider_list" model="ir.ui.view">
+        <field name="name">chatbot.llm.provider.list</field>
+        <field name="model">chatbot.llm.provider</field>
+        <field name="arch" type="xml">
+            <list decoration-muted="not active" decoration-warning="requires_key and not has_api_key">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="code" optional="hide"/>
+                <field name="api_type"/>
+                <field name="json_mode"/>
+                <field name="base_url" optional="show"/>
+                <field name="has_api_key" string="API Key" widget="boolean"/>
+                <field name="requires_key" column_invisible="True"/>
+                <field name="model_count"/>
+                <field name="usage"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_chatbot_llm_provider_form" model="ir.ui.view">
+        <field name="name">chatbot.llm.provider.form</field>
+        <field name="model">chatbot.llm.provider</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_sync_models" type="object" string="Actualizar modelos"
+                            class="btn-secondary" invisible="not id"/>
+                    <button name="action_test_connection" type="object" string="Probar conexión"
+                            class="btn-primary" invisible="not id"/>
+                </header>
+                <sheet>
+                    <widget name="web_ribbon" title="Archivado" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="ej. OpenAI"/></h1>
+                    </div>
+                    <div class="alert alert-info" role="status" invisible="not usage">
+                        <field name="usage" class="d-inline"/> en Ajustes del chatbot.
+                    </div>
+                    <group>
+                        <group string="Conexión">
+                            <field name="template" readonly="id"/>
+                            <field name="code" readonly="id"/>
+                            <field name="api_type"/>
+                            <field name="base_url" invisible="api_type == 'gemini'"
+                                   required="api_type == 'openai'" placeholder="https://api.ejemplo.com/v1"/>
+                            <field name="api_key" password="True" placeholder="Pegue aquí la API Key del proveedor"/>
+                            <field name="requires_key"/>
+                        </group>
+                        <group string="Respuesta">
+                            <field name="json_mode" invisible="api_type == 'gemini'"/>
+                            <div colspan="2" class="text-muted small" invisible="api_type != 'gemini'">
+                                La API de Gemini recibe el esquema JSON de la respuesta (responseSchema).
+                            </div>
+                            <field name="model_count"/>
+                            <field name="models_synced"/>
+                            <field name="pricing_url" widget="url"/>
+                            <field name="docs_url" widget="url"/>
+                            <field name="sequence"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                    </group>
+                    <div class="text-muted small">
+                        Después de guardar, pulse «Actualizar modelos» para traer los modelos del proveedor y
+                        «Probar conexión» para comprobar la API Key y que el modelo responda en JSON. Luego elija
+                        en Ajustes del chatbot el proveedor y el modelo principal y de respaldo.
+                        Un modelo nuevo conviene evaluarlo con el conjunto de consultas antes de usarlo en producción.
+                    </div>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_chatbot_llm_provider_search" model="ir.ui.view">
+        <field name="name">chatbot.llm.provider.search</field>
+        <field name="model">chatbot.llm.provider</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <filter name="archived" string="Archivados" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_chatbot_llm_provider" model="ir.actions.act_window">
+        <field name="name">Proveedores de IA</field>
+        <field name="res_model">chatbot.llm.provider</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Agregue un proveedor de IA</p>
+            <p>Elija una plantilla (Gemini, Groq, OpenAI, Mistral, DeepSeek, OpenRouter, Ollama u otro compatible
+               con OpenAI), pegue su API Key y actualice sus modelos. En Ajustes del chatbot se elige cuál responde
+               y cuál actúa como respaldo.</p>
+        </field>
+    </record>
+</odoo>

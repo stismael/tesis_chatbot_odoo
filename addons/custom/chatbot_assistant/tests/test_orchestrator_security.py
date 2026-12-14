@@ -26,7 +26,7 @@ class TestOrchestrator(ChatbotCase):
 
     def setUp(self):
         super().setUp()
-        self.env["ir.config_parameter"].sudo().set_param("chatbot_assistant.api_key", "clave-de-prueba")
+        self.env.ref("chatbot_assistant.llm_provider_gemini").api_key = "clave-de-prueba"
         self.user_env = self.env(user=self.tester)
         self.session = self.user_env["chatbot.session"].create({"name": "prueba"})
 

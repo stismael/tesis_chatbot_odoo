@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 from unittest.mock import patch
 
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 from odoo.tests import TransactionCase, tagged
 from odoo.tools.safe_eval import safe_eval
 
@@ -29,7 +29,10 @@ class TestModelSelection(ChatbotCase):
     def setUp(self):
         super().setUp()
         self.ICP = self.env["ir.config_parameter"].sudo()
-        self.ICP.set_param("chatbot_assistant.api_key", "clave-de-prueba")
+        self.gemini = self.env.ref("chatbot_assistant.llm_provider_gemini")
+        self.groq = self.env.ref("chatbot_assistant.llm_provider_groq")
+        self.gemini.api_key = "clave-de-prueba"
+        self.groq.api_key = "gsk_prueba"
         self.ICP.set_param("chatbot_assistant.provider", "gemini")
         self.ICP.set_param("chatbot_assistant.model", "gemini-3.1-flash-lite")
         self.ICP.set_param("chatbot_assistant.active", "True")
@@ -48,24 +51,18 @@ class TestModelSelection(ChatbotCase):
     def test_cambio_de_proveedor_usa_siempre_el_recomendado(self):
         for model in ("openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3-32b",
                       "deepseek-r1-distill-llama-70b"):
-            settings = self.env["res.config.settings"].new({
-                "chatbot_provider": "groq", "chatbot_model": model, "chatbot_api_key": "gsk_old",
-            })
+            settings = self.env["res.config.settings"].new({"chatbot_provider": "groq", "chatbot_model": model})
             settings.chatbot_provider = "gemini"
             settings._onchange_chatbot_provider()
-            # Gemini es el proveedor guardado: se muestra su configuración (modelo y clave guardados).
+            # Gemini es el proveedor guardado: se muestra su modelo guardado.
             self.assertEqual(settings.chatbot_model, "gemini-3.1-flash-lite", model)
             self.assertEqual(settings.chatbot_llm_model_id, self.gemini_flash)
-            self.assertEqual(settings.chatbot_api_key, "clave-de-prueba")
 
-        settings = self.env["res.config.settings"].new({
-            "chatbot_provider": "gemini", "chatbot_model": "gemini-2.5-pro", "chatbot_api_key": "AIzaOld",
-        })
+        settings = self.env["res.config.settings"].new({"chatbot_provider": "gemini", "chatbot_model": "gemini-2.5-pro"})
         settings.chatbot_provider = "groq"
         settings._onchange_chatbot_provider()
         self.assertEqual(settings.chatbot_model, "openai/gpt-oss-120b")
         self.assertEqual(settings.chatbot_llm_model_id, self.groq_default)
-        self.assertFalse(settings.chatbot_api_key, "Al cambiar a otro proveedor se vacía la API Key")
 
     # Catálogo -----------------------------------------------------------------
 
@@ -127,14 +124,13 @@ class TestModelSelection(ChatbotCase):
         def fail(config):
             raise LLMClientError("auth")
         with self.assertRaisesRegex(UserError, "(?s)No se guardó la configuración.*API Key inválida"):
-            self._save({"chatbot_provider": "groq", "chatbot_api_key": "gsk_prueba",
-                        "chatbot_llm_model_id": self.groq_default.id}, fail)
+            self._save({"chatbot_provider": "groq", "chatbot_llm_model_id": self.groq_default.id}, fail)
         self.assertEqual(self.ICP.get_param("chatbot_assistant.provider"), "gemini")
 
     def test_guardar_con_conexion_correcta_guarda_y_registra_la_verificacion(self):
-        mocked = self._save({"chatbot_provider": "groq", "chatbot_api_key": "gsk_prueba",
-                             "chatbot_llm_model_id": self.groq_default.id})
+        mocked = self._save({"chatbot_provider": "groq", "chatbot_llm_model_id": self.groq_default.id})
         self.assertEqual(mocked.call_count, 1)
+        self.assertEqual(mocked.call_args.args[0]["api_key"], "gsk_prueba", "usa la clave del proveedor")
         self.assertEqual(self.ICP.get_param("chatbot_assistant.provider"), "groq")
         self.assertEqual(self.ICP.get_param("chatbot_assistant.model"), "openai/gpt-oss-120b")
         self.assertIn("Conexión verificada el", self.ICP.get_param("chatbot_assistant.last_verified"))
@@ -156,23 +152,30 @@ class TestModelSelection(ChatbotCase):
         self._save({"chatbot_active": True})
         self.assertEqual(self.ICP.get_param("chatbot_assistant.active"), "True")
 
-    def test_volver_al_proveedor_original_no_borra_la_api_key(self):
-        # En el formulario: Gemini -> Groq (el onchange vacía la key) -> Gemini, sin pegar la clave.
-        settings = self.env["res.config.settings"].new({"chatbot_provider": "gemini", "chatbot_api_key": "clave-de-prueba"})
+    def test_la_api_key_vive_en_el_proveedor(self):
+        # Cambiar de proveedor en Ajustes y volver no toca las claves: cada proveedor guarda la suya.
+        settings = self.env["res.config.settings"].new({"chatbot_provider": "gemini"})
         settings.chatbot_provider = "groq"
         settings._onchange_chatbot_provider()
+        self.assertEqual(settings._chatbot_runtime_config()["api_key"], "gsk_prueba")
         settings.chatbot_provider = "gemini"
         settings._onchange_chatbot_provider()
-        self.assertEqual(settings.chatbot_api_key, "clave-de-prueba", "Al volver se muestra la clave guardada")
-        # Aunque el campo llegue vacío al guardar, la clave guardada no se borra.
-        mocked = self._save({"chatbot_provider": "gemini", "chatbot_api_key": False, "chatbot_temperature": 0.2})
+        self.assertEqual(settings._chatbot_runtime_config()["api_key"], "clave-de-prueba")
+        mocked = self._save({"chatbot_provider": "gemini", "chatbot_temperature": 0.2})
         self.assertFalse(mocked.called)
-        self.assertEqual(self.ICP.get_param("chatbot_assistant.api_key"), "clave-de-prueba")
+        self.assertEqual((self.gemini.api_key, self.groq.api_key), ("clave-de-prueba", "gsk_prueba"))
+        self.assertFalse(self.ICP.get_param("chatbot_assistant.api_key"), "la clave ya no se guarda en Ajustes")
 
-    def test_clave_de_otro_proveedor_se_rechaza_al_guardar(self):
-        with self.assertRaisesRegex(UserError, "parece de Google Gemini"):
-            self._save({"chatbot_provider": "groq", "chatbot_api_key": "AIzaClaveDeGemini",
-                        "chatbot_llm_model_id": self.groq_default.id})
+    def test_clave_de_otro_proveedor_se_rechaza(self):
+        with self.assertRaisesRegex(ValidationError, "parece de Google Gemini"):
+            self.groq.api_key = "AIzaClaveDeGemini"
+        with self.assertRaisesRegex(ValidationError, "parece de Groq"):
+            self.gemini.api_key = "gsk_ClaveDeGroq"
+
+    def test_proveedor_sin_clave_no_se_guarda(self):
+        self.groq.api_key = False
+        with self.assertRaisesRegex(UserError, "falta la API Key de Groq"):
+            self._save({"chatbot_provider": "groq", "chatbot_llm_model_id": self.groq_default.id})
         self.assertEqual(self.ICP.get_param("chatbot_assistant.provider"), "gemini")
 
     def test_abrir_ajustes_muestra_el_modelo_guardado(self):
@@ -190,40 +193,36 @@ class TestModelSelection(ChatbotCase):
 
     def test_probar_conexion_no_cambia_la_configuracion_activa(self):
         settings = self.env["res.config.settings"].create({
-            "chatbot_provider": "groq", "chatbot_api_key": "gsk_prueba",
-            "chatbot_llm_model_id": self.groq_default.id,
+            "chatbot_provider": "groq", "chatbot_llm_model_id": self.groq_default.id,
         })
-        with patch(TEST_CONNECTION, side_effect=connection_ok):
+        with patch(TEST_CONNECTION, side_effect=connection_ok) as mocked:
             action = settings.action_chatbot_test_connection()
         self.assertEqual(action["params"]["type"], "success")
+        self.assertEqual(mocked.call_args.args[0]["base_url"], "https://api.groq.com/openai/v1")
         # El chat sigue con lo guardado hasta pulsar Guardar.
         self.assertEqual(self.ICP.get_param("chatbot_assistant.provider"), "gemini")
-        self.assertEqual(self.ICP.get_param("chatbot_assistant.api_key"), "clave-de-prueba")
         self.assertEqual(self.ICP.get_param("chatbot_assistant.model"), "gemini-3.1-flash-lite")
         self.assertFalse(self.ICP.get_param("chatbot_assistant.last_verified"))
-        # El formulario sí muestra la verificación y conserva lo escrito.
+        # El formulario sí muestra la verificación y conserva lo elegido.
         self.assertIn("openai/gpt-oss-120b", settings.chatbot_last_verified)
-        self.assertEqual((settings.chatbot_provider, settings.chatbot_api_key), ("groq", "gsk_prueba"))
+        self.assertEqual(settings.chatbot_provider, "groq")
 
     def test_actualizar_modelos_no_cambia_la_configuracion_activa(self):
-        settings = self.env["res.config.settings"].create({"chatbot_provider": "groq", "chatbot_api_key": "gsk_prueba"})
+        settings = self.env["res.config.settings"].create({"chatbot_provider": "groq"})
         with patch(LIST_MODELS, return_value=[model_item("openai/gpt-oss-120b"), model_item("qwen/qwen3-32b")]):
             settings.action_chatbot_sync_models()
         self.assertTrue(self.Model._find("groq", "qwen/qwen3-32b"), "El catálogo sí se actualiza")
         self.assertEqual(self.ICP.get_param("chatbot_assistant.provider"), "gemini")
-        self.assertEqual(self.ICP.get_param("chatbot_assistant.api_key"), "clave-de-prueba")
 
     def test_guardar_despues_de_probar_aplica_la_configuracion(self):
         settings = self.env["res.config.settings"].create({
-            "chatbot_provider": "groq", "chatbot_api_key": "gsk_prueba",
-            "chatbot_llm_model_id": self.groq_default.id,
+            "chatbot_provider": "groq", "chatbot_llm_model_id": self.groq_default.id,
         })
         with patch(TEST_CONNECTION, side_effect=connection_ok) as mocked:
             settings.action_chatbot_test_connection()
             settings.execute()
         self.assertEqual(mocked.call_count, 2, "Al Guardar se vuelve a probar la conexión")
         self.assertEqual(self.ICP.get_param("chatbot_assistant.provider"), "groq")
-        self.assertEqual(self.ICP.get_param("chatbot_assistant.api_key"), "gsk_prueba")
         self.assertIn("openai/gpt-oss-120b", self.ICP.get_param("chatbot_assistant.last_verified"))
 
     def test_cambiar_solo_otros_datos_no_prueba_la_conexion(self):

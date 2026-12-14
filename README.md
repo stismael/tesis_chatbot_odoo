@@ -63,7 +63,7 @@ Copie `.env.example` a `.env` si aún no existe. **Cambie obligatoriamente:**
 
 Las contraseñas en `.env` deben coincidir con `config/odoo.conf` (`db_password` y `admin_passwd`). En este equipo, `.\scripts\start.ps1` genera `odoo.conf` desde `.env` (no suba `odoo.conf` a Git).
 
-> `.env` y `config/odoo.conf` están en `.gitignore` — nunca los suba a Git. La API key de Gemini/Groq se configura en Odoo (**Chatbot → Ajustes**), no en archivos del repositorio.
+> `.env` y `config/odoo.conf` están en `.gitignore` — nunca los suba a Git. La API key de cada proveedor de IA se configura en Odoo (**Chatbot → Proveedores de IA**), no en archivos del repositorio.
 
 ## Clonar desde GitHub
 
@@ -138,7 +138,8 @@ Sin datos demo de Odoo. Use después el módulo `chatbot_test_data` para datos c
 ## Asistente conversacional (chatbot_assistant)
 
 1. Instale/actualice: `.\scripts\update-module.ps1 -ModuleName chatbot_assistant`
-2. Configure API key en **Chatbot → Ajustes** (Gemini Flash recomendado)
+2. En **Chatbot → Proveedores de IA**, pegue la API key del proveedor (Gemini, Groq u otro compatible con OpenAI)
+   y pulse «Actualizar modelos»; en **Chatbot → Ajustes**, elija el modelo principal y el de respaldo
 3. Use **Chatbot → Nueva consulta**
 4. Evaluación Cap. 5: `.\scripts\run-chatbot-eval.ps1`
 

@@ -197,9 +197,26 @@ class _FakeICP:
         return self.params.get(key, default)
 
 
+class _FakeProviders:
+    """Sustituye al modelo chatbot.llm.provider: datos de conexión con la plantilla y una API key."""
+
+    def __init__(self, keys):
+        self.keys = keys
+
+    def sudo(self):
+        return self
+
+    def _llm_connection(self, code):
+        from services.llm_client import PROVIDER_TEMPLATES
+        template = PROVIDER_TEMPLATES[code]
+        return {"provider_label": template["name"], "api_type": template["api_type"],
+                "base_url": template["base_url"], "api_key": self.keys.get(code, ""),
+                "json_mode": template["json_mode"], "requires_key": template["requires_key"]}
+
+
 def test_un_solo_reintento():
     from services import llm_client
-    env = {"ir.config_parameter": _FakeICP({"chatbot_assistant.api_key": "k"})}
+    env = {"ir.config_parameter": _FakeICP({}), "chatbot.llm.provider": _FakeProviders({"gemini": "k"})}
     calls = []
 
     def fake_http(url, payload, headers, timeout):
@@ -270,6 +287,91 @@ def test_groq_solo_modelos_de_texto_activos():
     models, _urls = _with_fake_get(pages, list_groq_models, "k")
     assert [m["id"] for m in models] == ["llama-3.3-70b-versatile", "qwen/qwen3-32b"], models
     assert models[0]["input_token_limit"] == 131072
+
+
+def _capture_openai(config, schema=None):
+    from services import llm_client
+    calls = []
+
+    def fake_http(url, payload, headers, timeout):
+        calls.append((url, payload, headers))
+        return {"choices": [{"message": {"content": "{}"}}], "usage": {}}
+
+    original = llm_client._http_json
+    llm_client._http_json = fake_http
+    try:
+        llm_client._call_openai(dict({"temperature": 0.1, "timeout": 5}, **config), "sistema", "usuario",
+                                response_schema=schema)
+    finally:
+        llm_client._http_json = original
+    return calls[0]
+
+
+def test_groq_envia_la_misma_peticion_que_en_la_evaluacion():
+    # Petición que enviaba el módulo antes del catálogo de proveedores (versión evaluada en la tesis).
+    from services.llm_client import PROVIDER_TEMPLATES
+    from services.prompt_builder import RESPONSE_SCHEMA
+    groq = PROVIDER_TEMPLATES["groq"]
+    url, payload, headers = _capture_openai({
+        "api_key": "gsk_x", "model": "openai/gpt-oss-120b", "base_url": groq["base_url"],
+        "json_mode": groq["json_mode"],
+    }, RESPONSE_SCHEMA)
+    assert url == "https://api.groq.com/openai/v1/chat/completions"
+    assert payload == {
+        "model": "openai/gpt-oss-120b",
+        "temperature": 0.1,
+        "response_format": {"type": "json_object"},
+        "messages": [{"role": "system", "content": "sistema"}, {"role": "user", "content": "usuario"}],
+    }, payload
+    assert list(payload) == ["model", "temperature", "response_format", "messages"]
+    assert headers == {"Content-Type": "application/json", "Authorization": "Bearer gsk_x"}
+
+
+def test_modos_json_de_la_api_compatible_con_openai():
+    from services.prompt_builder import RESPONSE_SCHEMA
+    base = {"api_key": "k", "model": "m", "base_url": "https://api.ejemplo.com/v1/"}
+    _url, payload, _h = _capture_openai(dict(base, json_mode="json_schema"), RESPONSE_SCHEMA)
+    fmt = payload["response_format"]
+    assert fmt["type"] == "json_schema" and fmt["json_schema"]["strict"] is True
+    assert fmt["json_schema"]["schema"]["additionalProperties"] is False
+    url, payload, _h = _capture_openai(dict(base, json_mode="prompt"), RESPONSE_SCHEMA)
+    assert "response_format" not in payload
+    assert url == "https://api.ejemplo.com/v1/chat/completions"
+
+
+def test_esquema_estricto_para_apis_compatibles_con_openai():
+    from services.llm_client import to_json_schema
+    from services.prompt_builder import ENTITY_KEYS, RESPONSE_SCHEMA
+    schema = to_json_schema(RESPONSE_SCHEMA)
+    assert schema["type"] == "object" and schema["additionalProperties"] is False
+    assert set(schema["required"]) == set(schema["properties"]) == {
+        "intent", "entities", "status", "missing_entities", "reply"}
+    entities = schema["properties"]["entities"]
+    assert set(entities["required"]) == set(ENTITY_KEYS) and entities["additionalProperties"] is False
+    assert entities["properties"]["customer_name"] == {"type": ["string", "null"]}
+    assert entities["properties"]["order_state"]["enum"][-1] is None
+    assert schema["properties"]["reply"] == {"type": ["string", "null"]}
+    assert schema["properties"]["missing_entities"] == {"type": "array", "items": {"type": "string"}}
+    assert "propertyOrdering" not in str(schema)
+
+
+def test_proveedor_local_sin_api_key():
+    from services.llm_client import PROVIDER_TEMPLATES, _has_key
+    ollama = PROVIDER_TEMPLATES["ollama"]
+    _url, _payload, headers = _capture_openai({"api_key": "", "model": "llama", "base_url": ollama["base_url"],
+                                               "json_mode": ollama["json_mode"]})
+    assert "Authorization" not in headers
+    assert _has_key({"api_key": "", "requires_key": False})
+    assert not _has_key({"api_key": " ", "requires_key": True})
+
+
+def test_listado_de_modelos_compatible_con_openai():
+    from services.llm_client import list_openai_models
+    pages = [{"data": [{"id": "mistral-small-latest"}, {"id": "mistral-embed"}, {"id": "codestral-latest"}]}]
+    models, urls = _with_fake_get(pages, list_openai_models, "https://api.mistral.ai/v1", "k", 5, "mistral")
+    assert urls == ["https://api.mistral.ai/v1/models"]
+    assert [m["id"] for m in models] == ["codestral-latest", "mistral-small-latest"], models
+    assert models[0]["pricing_hint"] == "unknown"
 
 
 def test_conversacion_con_reply():
@@ -407,6 +509,11 @@ if __name__ == "__main__":
     test_un_solo_reintento()
     test_gemini_lista_todas_las_paginas_y_solo_texto()
     test_groq_solo_modelos_de_texto_activos()
+    test_groq_envia_la_misma_peticion_que_en_la_evaluacion()
+    test_modos_json_de_la_api_compatible_con_openai()
+    test_esquema_estricto_para_apis_compatibles_con_openai()
+    test_proveedor_local_sin_api_key()
+    test_listado_de_modelos_compatible_con_openai()
     test_conversacion_con_reply()
     test_reply_con_cifras_se_descarta()
     test_esquema_incluye_conversacion()
