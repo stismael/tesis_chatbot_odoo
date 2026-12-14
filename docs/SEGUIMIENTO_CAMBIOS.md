@@ -36,7 +36,8 @@ Los cambios pendientes en el **documento de la tesis** están en
 | `feature/dataset-evaluacion` | Paso 8: dataset ampliado y primera evaluación con la IA real | Fusionada en `main` (PR #22) |
 | `feature/evaluacion-completa` | Evaluación completa de los cinco modelos (Capítulo 5) | Fusionada en `main` (PR #23) |
 | `docs/capturas-tesis` | Capturas reales del prototipo para la tesis | Fusionada en `main` (PR #24) |
-| `docs/mejora-nombre-asistente` | Mejora futura registrada: nombre del asistente configurable | PR #25 |
+| `docs/mejora-nombre-asistente` | Mejora futura registrada: nombre del asistente configurable | Fusionada en `main` (PR #25) |
+| `feature/proveedores-ia-configurables` | Sprint 10: proveedores de IA configurables (observación del tribunal) | PR #26 |
 
 Las ramas siguientes se crean una por paso del **plan de avance** (abajo).
 
@@ -47,8 +48,33 @@ Las ramas siguientes se crean una por paso del **plan de avance** (abajo).
 Cada vez que se aprueba y fusiona un PR en `main` se agrega aquí una entrada con **qué se hizo**,
 **dónde** (archivos) y **para qué**. Las entradas van de la más reciente a la más antigua.
 
+### PR #26 · Sprint 10: proveedores de IA configurables
+- **Rama:** `feature/proveedores-ia-configurables` · **Versión del módulo:** 18.0.1.15.0
+- **Origen:** observación del tribunal en la presentación de avances: la empresa debe poder cambiar de
+  proveedor o de modelo de IA sin contratar a un técnico, tener varios proveedores y elegir cuáles dos usa.
+- **Estado:** abierto; se fusiona cuando las pruebas de GitHub Actions estén en verde.
+
+| Qué se hizo | Dónde | Para qué |
+|---|---|---|
+| Nuevo menú **Chatbot → Proveedores de IA** (modelo `chatbot.llm.provider`): cada proveedor guarda su tipo de API, URL, API key y modo JSON, con botones «Actualizar modelos» y «Probar conexión» | `models/chatbot_llm_provider.py`, `views/chatbot_llm_provider_views.xml`, `views/menus.xml`, `security/ir.model.access.csv` | Registrar proveedores desde Odoo, sin modificar el código |
+| Plantillas con los datos de la documentación oficial de cada proveedor: Gemini, Groq, OpenAI, Mistral, DeepSeek, OpenRouter, Ollama (local) y «Otro compatible con OpenAI» | `services/llm_client.py` (`PROVIDER_TEMPLATES`) | Que el administrador solo elija la plantilla y pegue su API key |
+| Cliente de IA genérico: la API propia de Gemini y la API compatible con OpenAI (`/chat/completions` y `/models`), con tres modos JSON: esquema estricto, modo JSON y solo instrucción | `services/llm_client.py` (`_call_openai`, `list_openai_models`, `to_json_schema`) | Hablar con cualquier proveedor compatible; el validador revisa siempre la respuesta |
+| En Ajustes, el principal y el respaldo se eligen entre los proveedores configurados; la API key ya no se pega en Ajustes (se muestra su estado y un enlace a Proveedores de IA) | `models/res_config_settings.py`, `views/res_config_settings_views.xml` | Cambiar de proveedor o de modelo con dos clics |
+| Protecciones: URL con https (http solo para modelos locales), código del proveedor fijo, no se puede eliminar ni archivar un proveedor en uso, aviso de API key de otro proveedor (Gemini/Groq) | `models/chatbot_llm_provider.py` | Evitar configuraciones inseguras o que rompan el chat |
+| Migración: crea Gemini y Groq y mueve sus API keys desde los parámetros de Ajustes a cada proveedor | `migrations/18.0.1.15.0/post-migrate.py` | Actualizar sin volver a configurar nada |
+| Groq y Gemini envían exactamente la misma petición que en la evaluación de la tesis (prueba unitaria que compara la petición) | `scripts/test_chatbot_unit.py` | Que los resultados del Capítulo 5 sigan siendo válidos |
+| 12 pruebas nuevas en Odoo y 5 unitarias; se adaptaron las de selección de modelo y respaldo | `tests/test_providers.py`, `tests/test_model_selection.py`, `tests/test_fallback.py` | 153 pruebas en Odoo en verde |
+
+**Verificación manual con la IA real** (14/12/2026): Groq respondió en los tres modos JSON (también con el
+esquema estricto que genera el módulo) y Gemini con su API; «Actualizar modelos» y «Probar conexión» funcionaron
+desde el formulario del proveedor; una consulta de punta a punta respondió con Groq como principal y, al fallar
+este, con Gemini como respaldo. La actualización desde la versión 18.0.1.14.0 movió las claves a los proveedores.
+OpenAI, Mistral, DeepSeek, OpenRouter y Ollama se cubren con pruebas simuladas: no se probaron con sus APIs
+reales por falta de claves.
+
 ### PR #25 · Mejora futura: nombre del asistente configurable
 - **Rama:** `docs/mejora-nombre-asistente` · **Versión del módulo:** sin cambios (solo documentación)
+- **Estado:** fusionado el 2026-11-23, con las pruebas de GitHub Actions en verde.
 
 | Qué se hizo | Dónde | Para qué |
 |---|---|---|

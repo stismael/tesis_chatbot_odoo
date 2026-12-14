@@ -32,7 +32,7 @@ class TestMetrics(ChatbotCase):
 
     def setUp(self):
         super().setUp()
-        self.env["ir.config_parameter"].sudo().set_param("chatbot_assistant.api_key", "clave-de-prueba")
+        self.env.ref("chatbot_assistant.llm_provider_gemini").api_key = "clave-de-prueba"
 
     def _ask(self, text, side_effect, user=None):
         user_env = self.env(user=user or self.tester)

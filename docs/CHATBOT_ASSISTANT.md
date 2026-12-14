@@ -21,7 +21,7 @@ Arquitectura: **NL → JSON (LLM) → validación → handler ORM → respuesta 
 
 - Sin RAG, sin SQL libre.
 - Memoria corta de sesión (2–3 turnos) para aclaraciones.
-- API key en **Ajustes del módulo**, no en `.env`.
+- API key de cada proveedor en **Chatbot → Proveedores de IA**, no en `.env`.
 
 ## Instalación
 
@@ -36,16 +36,18 @@ Dependencias: `contacts`, `product`, `sale_management`, `stock`, `account`, `mai
 
 ## Configurar el LLM (obligatorio)
 
-1. Obtenga una API key gratuita en [Google AI Studio](https://aistudio.google.com/apikey).
-2. En Odoo: **Chatbot → Ajustes**.
-3. Complete:
-   - Proveedor: `Google Gemini`
-   - API Key: (pegue la clave; campo password)
-   - Modelo: `gemini-2.5-flash` (recomendado; no use `gemini-2.0-flash`)
-   - Temperature: `0.1`
-4. Pulse **Listar modelos** para ver IDs vigentes del proveedor.
-5. Pulse **Probar conexión** (valida key + modelo y muestra latencia).
-6. Guarde.
+1. Obtenga una API key del proveedor (por ejemplo, gratuita en [Google AI Studio](https://aistudio.google.com/apikey)
+   o en console.groq.com).
+2. En Odoo: **Chatbot → Proveedores de IA**. Gemini y Groq ya están creados; para otro proveedor pulse **Nuevo** y
+   elija su plantilla (OpenAI, Mistral, DeepSeek, OpenRouter, Ollama local u «Otro compatible con OpenAI»), que
+   completa la URL, el tipo de API y el modo JSON.
+3. Pegue la API Key, guarde y pulse **Actualizar modelos** y **Probar conexión** (comprueba la clave y que el modelo
+   responda en JSON).
+4. En **Chatbot → Ajustes** elija el proveedor y el modelo principal y, si quiere, el modelo de respaldo (de otro
+   proveedor). Temperature recomendada: `0.1`. Al guardar se prueba la conexión del modelo que cambió.
+
+Un modelo nuevo conviene evaluarlo con el conjunto de consultas (`scripts/chatbot_eval_runner.py`) antes de usarlo
+en producción: los resultados del Capítulo 5 corresponden a los cinco modelos evaluados.
 
 Errores controlados que verá el usuario (no se queda colgado):
 - Timeout
@@ -54,13 +56,12 @@ Errores controlados que verá el usuario (no se queda colgado):
 - 429 Cuota / rate limit
 - 5xx Error del proveedor
 
-Alternativa: proveedor `Groq` + modelo tipo `llama-3.3-70b-versatile`.
 
 ## Usar el chat (Discuss)
 
 No hace falta un menú especial para chatear.
 
-1. Configure la API key en **Chatbot → Ajustes** (solo administradores).
+1. Configure el proveedor en **Chatbot → Proveedores de IA** y el modelo en **Chatbot → Ajustes** (solo administradores).
 2. Abra **Discuss**.
 3. En **Direct Messages** verá **Asistente ERP** (se crea solo al iniciar sesión, como OdooBot).
 4. Escriba la pregunta y envíe.
@@ -109,7 +110,7 @@ coinciden con la referencia en la base de pruebas.
 1. **Gemini Flash**: costo cero, buen español, JSON structured output.
 2. **Sin RAG**: dominio tabular cerrado + whitelist de intenciones; el contexto va en el prompt (schema injection + few-shot).
 3. **Memoria corta**: solo entidades pendientes y las últimas preguntas del usuario; las respuestas del asistente (con datos de Odoo) no se envían a la IA. Sin vector DB.
-4. **API en Ajustes**: patrón `res.config.settings` / `ir.config_parameter`.
+4. **Proveedores configurables**: `chatbot.llm.provider` (API de Gemini o compatible con OpenAI); el modelo principal y el de respaldo se eligen en `res.config.settings`.
 5. **Respuestas con plantilla + ORM**: el LLM no inventa montos; las cifras salen de Odoo.
 
 ## Estructura del módulo

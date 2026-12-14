@@ -6,7 +6,8 @@
         <field name="arch" type="xml">
             <list create="false" decoration-muted="not available" decoration-bf="recommended"
                   decoration-success="pricing_hint == 'free'" decoration-danger="pricing_hint == 'paid'">
-                <field name="provider"/>
+                <field name="provider_name"/>
+                <field name="provider" optional="hide"/>
                 <field name="model_id"/>
                 <field name="display_name_api"/>
                 <field name="pricing_hint" optional="show"/>
@@ -47,7 +48,7 @@
         <field name="context">{'search_default_available': 1, 'search_default_group_provider': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Sin modelos en el catálogo</p>
-            <p>En Ajustes del chatbot, elija el proveedor, pegue su API Key y pulse «Actualizar modelos».
+            <p>En Chatbot → Proveedores de IA, abra un proveedor con su API Key y pulse «Actualizar modelos».
                La columna «Precio» es una estimación: la API no informa si el modelo es gratuito.</p>
         </field>
     </record>

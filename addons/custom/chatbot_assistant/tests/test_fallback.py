@@ -25,17 +25,20 @@ class TestFallbackClient(ChatbotCase):
     def setUp(self):
         super().setUp()
         self.ICP = self.env["ir.config_parameter"].sudo()
-        for key, value in (("provider", "gemini"), ("api_key", "AIzaPRINCIPAL"), ("model", "gemini-3.1-flash-lite"),
+        for key, value in (("provider", "gemini"), ("model", "gemini-3.1-flash-lite"),
                            ("active", "True"), ("fallback_active", "True"), ("fallback_provider", "groq"),
-                           ("fallback_api_key", "gsk_RESPALDO"), ("fallback_model", "openai/gpt-oss-120b")):
+                           ("fallback_model", "openai/gpt-oss-120b")):
             self.ICP.set_param("chatbot_assistant." + key, value)
+        self.groq = self.env.ref("chatbot_assistant.llm_provider_groq")
+        self.env.ref("chatbot_assistant.llm_provider_gemini").api_key = "AIzaPRINCIPAL"
+        self.groq.api_key = "gsk_RESPALDO"
         sleep = patch(LLM + "time.sleep")
         sleep.start()
         self.addCleanup(sleep.stop)
 
     def _call(self, gemini, groq):
         meta = {}
-        with patch(LLM + "_call_gemini", side_effect=gemini) as g, patch(LLM + "_call_groq", side_effect=groq) as q:
+        with patch(LLM + "_call_gemini", side_effect=gemini) as g, patch(LLM + "_call_openai", side_effect=groq) as q:
             try:
                 result = llm_client.complete_json(self.env, "sistema", "usuario", meta=meta)
             except ChatbotLLMError as exc:
@@ -79,14 +82,13 @@ class TestFallbackClient(ChatbotCase):
         self.assertFalse(q.called)
 
     def test_respaldo_activo_sin_clave_no_se_usa(self):
-        self.ICP.set_param("chatbot_assistant.fallback_api_key", False)
+        self.groq.api_key = False
         result, meta, g, q = self._call(LLMClientError("server"), [reply()])
         self.assertEqual(result.code, "server")
         self.assertFalse(q.called)
 
     def test_respaldo_del_mismo_proveedor_usa_la_clave_del_principal(self):
         self.ICP.set_param("chatbot_assistant.fallback_provider", "gemini")
-        self.ICP.set_param("chatbot_assistant.fallback_api_key", False)
         self.ICP.set_param("chatbot_assistant.fallback_model", "gemini-2.5-flash-lite")
         result, meta, g, q = self._call([LLMClientError("rate_limit"), reply()], [reply()])
         self.assertEqual(result["intent"], "fuera_de_alcance")
@@ -97,7 +99,7 @@ class TestFallbackClient(ChatbotCase):
         output = json.dumps(llm_output("consultar_stock", product_code="TST-001"))
         session = self.env["chatbot.session"].create({"name": "respaldo"})
         with patch(LLM + "_call_gemini", side_effect=LLMClientError("timeout")), \
-                patch(LLM + "_call_groq", return_value=output):
+                patch(LLM + "_call_openai", return_value=output):
             result = self.env["chatbot.orchestrator"].evaluate_query("stock del TST-001", session=session)
         log = self.env["chatbot.query.log"].browse(result["log_id"])
         self.assertEqual(log.outcome, "answered")
@@ -112,9 +114,10 @@ class FallbackSettingsCase(ChatbotCase):
     def setUp(self):
         super().setUp()
         self.ICP = self.env["ir.config_parameter"].sudo()
-        for key, value in (("provider", "gemini"), ("api_key", "AIzaPRINCIPAL"), ("model", "gemini-3.1-flash-lite"),
-                           ("active", "True")):
+        for key, value in (("provider", "gemini"), ("model", "gemini-3.1-flash-lite"), ("active", "True")):
             self.ICP.set_param("chatbot_assistant." + key, value)
+        self.env.ref("chatbot_assistant.llm_provider_gemini").api_key = "AIzaPRINCIPAL"
+        self.env.ref("chatbot_assistant.llm_provider_groq").api_key = "gsk_RESPALDO"
         self.groq_default = self.env.ref("chatbot_assistant.llm_model_groq_gpt_oss_120b")
         self.gemini_flash = self.env.ref("chatbot_assistant.llm_model_gemini_31_flash_lite")
 
@@ -126,7 +129,6 @@ class FallbackSettingsCase(ChatbotCase):
 
     def _activate(self):
         return self._save({"chatbot_fallback_active": True, "chatbot_fallback_provider": "groq",
-                           "chatbot_fallback_api_key": "gsk_RESPALDO",
                            "chatbot_fallback_llm_model_id": self.groq_default.id})
 
 
@@ -138,8 +140,8 @@ class TestFallbackSettings(FallbackSettingsCase):
         mocked = self._activate()
         self.assertEqual(mocked.call_count, 1, "solo se prueba el respaldo: el principal no cambió")
         self.assertEqual(mocked.call_args.args[0]["provider"], "groq")
+        self.assertEqual(mocked.call_args.args[0]["api_key"], "gsk_RESPALDO", "usa la clave de su proveedor")
         self.assertEqual(self.ICP.get_param("chatbot_assistant.fallback_active"), "True")
-        self.assertEqual(self.ICP.get_param("chatbot_assistant.fallback_api_key"), "gsk_RESPALDO")
         self.assertEqual(self.ICP.get_param("chatbot_assistant.fallback_model"), "openai/gpt-oss-120b")
         self.assertIn("openai/gpt-oss-120b", self.ICP.get_param("chatbot_assistant.fallback_last_verified"))
         self.assertEqual(self.ICP.get_param("chatbot_assistant.provider"), "gemini", "el principal no cambia")
@@ -149,7 +151,6 @@ class TestFallbackSettings(FallbackSettingsCase):
             raise LLMClientError("auth")
         with self.assertRaisesRegex(UserError, "(?s)prueba de conexión del modelo de respaldo falló"):
             self._save({"chatbot_fallback_active": True, "chatbot_fallback_provider": "groq",
-                        "chatbot_fallback_api_key": "gsk_RESPALDO",
                         "chatbot_fallback_llm_model_id": self.groq_default.id}, fail)
         self.assertNotEqual(self.ICP.get_param("chatbot_assistant.fallback_active"), "True")
 
@@ -163,7 +164,7 @@ class TestFallbackSettings(FallbackSettingsCase):
 
     def test_con_el_asistente_apagado_no_se_prueba_el_respaldo(self):
         mocked = self._save({"chatbot_active": False, "chatbot_fallback_active": True,
-                             "chatbot_fallback_provider": "groq", "chatbot_fallback_api_key": "gsk_RESPALDO",
+                             "chatbot_fallback_provider": "groq",
                              "chatbot_fallback_llm_model_id": self.groq_default.id})
         self.assertFalse(mocked.called)
 
@@ -172,36 +173,26 @@ class TestFallbackSettings(FallbackSettingsCase):
             self._save({"chatbot_fallback_active": True, "chatbot_fallback_provider": "gemini",
                         "chatbot_fallback_llm_model_id": self.gemini_flash.id})
 
-    def test_clave_de_otro_proveedor_en_el_respaldo(self):
-        with self.assertRaisesRegex(UserError, "parece de Google Gemini"):
-            self._save({"chatbot_fallback_active": True, "chatbot_fallback_provider": "groq",
-                        "chatbot_fallback_api_key": "AIzaEQUIVOCADA",
-                        "chatbot_fallback_llm_model_id": self.groq_default.id})
-
-    def test_la_clave_del_respaldo_se_conserva_si_el_campo_llega_vacio(self):
-        self._activate()
-        mocked = self._save({"chatbot_fallback_api_key": False, "chatbot_temperature": 0.2})
-        self.assertFalse(mocked.called)
-        self.assertEqual(self.ICP.get_param("chatbot_assistant.fallback_api_key"), "gsk_RESPALDO")
+    def test_respaldo_sin_clave_en_su_proveedor_no_se_guarda(self):
+        self.env.ref("chatbot_assistant.llm_provider_groq").api_key = False
+        with self.assertRaisesRegex(UserError, "falta la API Key de Groq del modelo de respaldo"):
+            self._activate()
 
     def test_cambiar_el_proveedor_del_respaldo_y_volver(self):
         self._activate()
         settings = self.env["res.config.settings"].new({"chatbot_fallback_provider": "groq"})
         settings._onchange_chatbot_fallback_provider()
-        self.assertEqual(settings.chatbot_fallback_api_key, "gsk_RESPALDO", "al abrir se ve lo guardado")
+        self.assertEqual(settings.chatbot_fallback_llm_model_id, self.groq_default, "al abrir se ve lo guardado")
         settings.chatbot_fallback_provider = "gemini"
         settings._onchange_chatbot_fallback_provider()
         self.assertEqual(settings.chatbot_fallback_model, "gemini-3.1-flash-lite")
-        self.assertFalse(settings.chatbot_fallback_api_key)
         settings.chatbot_fallback_provider = "groq"
         settings._onchange_chatbot_fallback_provider()
         self.assertEqual(settings.chatbot_fallback_llm_model_id, self.groq_default)
-        self.assertEqual(settings.chatbot_fallback_api_key, "gsk_RESPALDO")
 
     def test_probar_y_actualizar_el_respaldo_no_cambian_la_configuracion(self):
         settings = self.env["res.config.settings"].create({
-            "chatbot_fallback_active": True, "chatbot_fallback_provider": "groq",
-            "chatbot_fallback_api_key": "gsk_RESPALDO", "chatbot_fallback_llm_model_id": self.groq_default.id,
+            "chatbot_fallback_active": True, "chatbot_fallback_provider": "groq", "chatbot_fallback_llm_model_id": self.groq_default.id,
         })
         with patch(TEST_CONNECTION, side_effect=connection_ok) as mocked:
             settings.action_chatbot_fallback_test_connection()
@@ -211,7 +202,6 @@ class TestFallbackSettings(FallbackSettingsCase):
             settings.action_chatbot_fallback_sync_models()
         self.assertTrue(self.env["chatbot.llm.model"]._find("groq", "qwen/qwen3-32b"))
         self.assertNotEqual(self.ICP.get_param("chatbot_assistant.fallback_active"), "True")
-        self.assertFalse(self.ICP.get_param("chatbot_assistant.fallback_api_key"))
 
     def test_tarea_semanal_actualiza_el_catalogo_del_respaldo(self):
         self._activate()
@@ -252,7 +242,6 @@ class TestSaveWithOneWorkingModel(FallbackSettingsCase):
 
     def test_respaldo_caido_al_activarlo_se_guarda_si_el_principal_responde(self):
         mocked = self._save({"chatbot_fallback_active": True, "chatbot_fallback_provider": "groq",
-                             "chatbot_fallback_api_key": "gsk_RESPALDO",
                              "chatbot_fallback_llm_model_id": self.groq_default.id},
                             self._down("openai/gpt-oss-120b", code="timeout"))
         self.assertEqual(mocked.call_count, 2)

@@ -1,5 +1,11 @@
 # -*- coding: utf-8 -*-
-"""Cliente LLM (Gemini / Groq) con errores tipados, listado de modelos y prueba de conexión."""
+"""
+Cliente LLM con errores tipados, listado de modelos y prueba de conexión.
+
+Habla dos "idiomas" de API: la API propia de Google Gemini y la API compatible con OpenAI, que usan
+Groq, OpenAI, Mistral, DeepSeek, OpenRouter y Ollama, entre otros. Cada proveedor configurado en
+Odoo (modelo chatbot.llm.provider) indica cuál usa, su URL, su API key y cómo pedir la salida JSON.
+"""
 import json
 import logging
 import socket
@@ -22,6 +28,71 @@ RETIRED_GROQ_MODELS = ("llama-3.3-70b-versatile",)
 RETIRED_GEMINI_MODELS = ("gemini-2.5-flash",)
 RETIRED_MODELS = {"groq": RETIRED_GROQ_MODELS, "gemini": RETIRED_GEMINI_MODELS}
 DEFAULT_MODELS = {"groq": DEFAULT_GROQ_MODEL, "gemini": DEFAULT_GEMINI_MODEL}
+
+# Plantillas de proveedores conocidos. Los datos salen de la documentación oficial de cada proveedor
+# (revisada en diciembre de 2026); el administrador puede cambiarlos al crear el proveedor.
+# json_mode: cómo se pide la salida JSON en la API compatible con OpenAI:
+#   json_schema = esquema estricto (garantiza la estructura), json_object = modo JSON (garantiza JSON
+#   válido, no la estructura), prompt = solo la instrucción del prompt (para modelos sin modo JSON).
+# El validador del módulo revisa siempre la salida, cualquiera sea el modo.
+PROVIDER_TEMPLATES = {
+    "gemini": {
+        "name": "Google Gemini", "api_type": "gemini",
+        "base_url": "https://generativelanguage.googleapis.com/v1beta", "json_mode": "json_schema",
+        "requires_key": True, "key_prefix": "AIza", "default_model": DEFAULT_GEMINI_MODEL,
+        "pricing_url": "https://ai.google.dev/gemini-api/docs/pricing",
+        "docs_url": "https://ai.google.dev/gemini-api/docs/structured-output",
+    },
+    "groq": {
+        # Modo JSON, como en la evaluación de la tesis. Groq admite esquema estricto solo en algunos
+        # modelos (gpt-oss-20b, gpt-oss-120b y qwen3.8-27b, según su documentación).
+        "name": "Groq", "api_type": "openai",
+        "base_url": "https://api.groq.com/openai/v1", "json_mode": "json_object",
+        "requires_key": True, "key_prefix": "gsk_", "default_model": DEFAULT_GROQ_MODEL,
+        "pricing_url": "https://groq.com/pricing",
+        "docs_url": "https://console.groq.com/docs/structured-outputs",
+    },
+    "openai": {
+        "name": "OpenAI", "api_type": "openai",
+        "base_url": "https://api.openai.com/v1", "json_mode": "json_schema", "requires_key": True,
+        "docs_url": "https://developers.openai.com/api/docs/guides/structured-outputs",
+    },
+    "mistral": {
+        "name": "Mistral AI", "api_type": "openai",
+        "base_url": "https://api.mistral.ai/v1", "json_mode": "json_schema", "requires_key": True,
+        "docs_url": "https://docs.mistral.ai/inference/conversations/structured-output/custom",
+    },
+    "deepseek": {
+        # DeepSeek documenta solo el modo JSON (json_object), no el esquema.
+        "name": "DeepSeek", "api_type": "openai",
+        "base_url": "https://api.deepseek.com", "json_mode": "json_object", "requires_key": True,
+        "docs_url": "https://api-docs.deepseek.com/guides/json_mode",
+    },
+    "openrouter": {
+        # El esquema solo lo admiten algunos modelos y depende del proveedor que atienda la consulta;
+        # con la instrucción del prompt funciona con cualquier modelo.
+        "name": "OpenRouter", "api_type": "openai",
+        "base_url": "https://openrouter.ai/api/v1", "json_mode": "prompt", "requires_key": True,
+        "pricing_url": "https://openrouter.ai/models",
+        "docs_url": "https://openrouter.ai/docs/guides/features/structured-outputs",
+    },
+    "ollama": {
+        # Modelos locales: Ollama no exige API key en su API compatible con OpenAI.
+        "name": "Ollama (local)", "api_type": "openai",
+        "base_url": "http://localhost:11434/v1", "json_mode": "json_object", "requires_key": False,
+        "docs_url": "https://docs.ollama.com/api/openai-compatibility",
+    },
+    "custom": {
+        "name": "Otro compatible con OpenAI", "api_type": "openai",
+        "base_url": "", "json_mode": "json_object", "requires_key": True,
+    },
+}
+API_TYPES = [("gemini", "API de Google Gemini"), ("openai", "Compatible con OpenAI")]
+JSON_MODES = [
+    ("json_schema", "Esquema JSON estricto"),
+    ("json_object", "Modo JSON"),
+    ("prompt", "Solo instrucción en el prompt"),
+]
 DEFAULT_TIMEOUT = 20
 MAX_RETRIES = 1  # un reintento ante timeout / cuota / 5xx (peor caso: 2 × timeout + pausa)
 RETRY_BASE_DELAY_SEC = 1.5
@@ -100,7 +171,7 @@ ADMIN_MESSAGES = {
         "API Key inválida o sin permiso (401/403). "
         "Compruebe que la clave sea del proveedor elegido "
         "(Gemini: Google AI Studio; Groq: console.groq.com, suele empezar por gsk_) "
-        "y péguela de nuevo en Ajustes antes de probar."
+        "y péguela de nuevo en Proveedores de IA antes de probar."
     ),
     "forbidden_network": (
         "El proveedor bloqueó la petición de red (403). "
@@ -162,16 +233,45 @@ def _is_retryable(exc):
     return False
 
 
+def provider_connection(env, provider):
+    """
+    Datos de conexión de un proveedor configurado (chatbot.llm.provider): tipo de API, URL, API key y
+    modo JSON. Si el proveedor no existe, usa su plantilla sin API key.
+    """
+    data = None
+    try:
+        Provider = env["chatbot.llm.provider"]
+    except KeyError:
+        Provider = None
+    if Provider is not None:
+        data = Provider.sudo()._llm_connection(provider)
+    if not data:
+        template = PROVIDER_TEMPLATES.get(provider) or PROVIDER_TEMPLATES["custom"]
+        data = {
+            "provider_label": template["name"],
+            "api_type": template["api_type"],
+            "base_url": template["base_url"],
+            "api_key": "",
+            "json_mode": template["json_mode"],
+            "requires_key": template["requires_key"],
+        }
+    return data
+
+
+def default_model_for(provider):
+    return (PROVIDER_TEMPLATES.get(provider) or {}).get("default_model") or ""
+
+
 def get_chatbot_config(env):
-    """Lee la configuración del chatbot desde ir.config_parameter (Ajustes)."""
+    """Lee la configuración del chatbot desde ir.config_parameter (Ajustes) y el proveedor elegido."""
     icp = env["ir.config_parameter"].sudo()
     active = icp.get_param(f"{PARAM_PREFIX}.active", "True")
     provider = icp.get_param(f"{PARAM_PREFIX}.provider", "gemini") or "gemini"
-    default_model = DEFAULT_GEMINI_MODEL if provider == "gemini" else DEFAULT_GROQ_MODEL
+    default_model = default_model_for(provider)
     return {
+        **provider_connection(env, provider),
         "active": str(active).lower() in ("1", "true", "yes"),
         "provider": provider,
-        "api_key": icp.get_param(f"{PARAM_PREFIX}.api_key", "") or "",
         "model": icp.get_param(f"{PARAM_PREFIX}.model", default_model) or default_model,
         "temperature": float(icp.get_param(f"{PARAM_PREFIX}.temperature", "0.1") or 0.1),
         "timeout": int(
@@ -182,21 +282,18 @@ def get_chatbot_config(env):
 
 def get_fallback_config(env, resolve_key=True):
     """
-    Configuración del modelo de respaldo. Si es del mismo proveedor que el principal y no tiene
-    API key propia, usa la del principal (con resolve_key=True).
+    Configuración del modelo de respaldo. La API key es la de su proveedor: si es el mismo proveedor
+    que el principal, comparten la clave. (resolve_key se conserva por compatibilidad.)
     """
     icp = env["ir.config_parameter"].sudo()
     primary = get_chatbot_config(env)
     provider = icp.get_param(f"{PARAM_PREFIX}.fallback_provider", "groq") or "groq"
-    default_model = DEFAULT_GEMINI_MODEL if provider == "gemini" else DEFAULT_GROQ_MODEL
-    api_key = icp.get_param(f"{PARAM_PREFIX}.fallback_api_key", "") or ""
-    if resolve_key and not api_key and provider == primary["provider"]:
-        api_key = primary["api_key"]
+    default_model = default_model_for(provider)
     active = icp.get_param(f"{PARAM_PREFIX}.fallback_active", "False")
     return {
+        **provider_connection(env, provider),
         "active": str(active).lower() in ("1", "true", "yes"),
         "provider": provider,
-        "api_key": api_key,
         "model": icp.get_param(f"{PARAM_PREFIX}.fallback_model", default_model) or default_model,
         "temperature": primary["temperature"],
         "timeout": primary["timeout"],
@@ -206,18 +303,14 @@ def get_fallback_config(env, resolve_key=True):
 def _complete_once(config, system_prompt, user_message, meta, response_schema=None,
                    max_retries=MAX_RETRIES, retry_timeouts=True):
     """Llama a un modelo con sus reintentos. Lanza LLMClientError si no logra una respuesta JSON."""
-    provider = (config["provider"] or "gemini").lower()
+    provider = config["provider"] or "gemini"
     attempts = 1 + max_retries
     for attempt in range(attempts):
         meta["retries"] = attempt
         try:
             usage = {}
-            if provider == "groq":
-                raw = _call_groq(config, system_prompt, user_message, usage=usage)
-            else:
-                raw = _call_gemini(
-                    config, system_prompt, user_message, usage=usage, response_schema=response_schema,
-                )
+            raw = _call_provider(config, system_prompt, user_message, usage=usage,
+                                 response_schema=response_schema)
             meta.update(usage)
             return _parse_json_response(raw)
         except LLMClientError as exc:
@@ -251,15 +344,15 @@ def complete_json(env, system_prompt, user_message, meta=None, response_schema=N
     """
     meta = meta if meta is not None else {}
     config = get_chatbot_config(env)
-    provider = (config["provider"] or "gemini").lower()
+    provider = config["provider"] or "gemini"
     meta.update({"provider": provider, "model": config["model"], "retries": 0, "fallback_used": False})
     if not config["active"]:
         raise _user_error(USER_MESSAGES["inactive"], "inactive")
-    if not config["api_key"]:
+    if not _has_key(config):
         raise _user_error(USER_MESSAGES["missing_key"], "missing_key")
 
     fallback = get_fallback_config(env)
-    use_fallback = bool(fallback["active"] and fallback["api_key"] and fallback["model"])
+    use_fallback = bool(fallback["active"] and _has_key(fallback) and fallback["model"])
     try:
         # Con respaldo, el principal no se reintenta: se pasa directo al respaldo para no alargar la espera.
         return _complete_once(config, system_prompt, user_message, meta, response_schema,
@@ -283,37 +376,48 @@ def complete_json(env, system_prompt, user_message, meta=None, response_schema=N
         raise _user_error(exc.message, _error_code(exc)) from exc
 
 
+def _has_key(config):
+    """La API key es obligatoria salvo en proveedores que no la piden (Ollama local)."""
+    return bool((config.get("api_key") or "").strip()) or config.get("requires_key") is False
+
+
+def _connection_parts(config):
+    return {
+        "provider": config.get("provider") or "gemini",
+        "api_type": config.get("api_type") or "gemini",
+        "base_url": (config.get("base_url") or "").strip(),
+        "api_key": (config.get("api_key") or "").strip(),
+        "json_mode": config.get("json_mode") or "json_object",
+        "requires_key": config.get("requires_key", True),
+        "timeout": int(config.get("timeout") or DEFAULT_TIMEOUT),
+    }
+
+
+# Prueba de conexión: además de responder, el modelo debe devolver JSON en el modo configurado.
+PING_SYSTEM = 'Responde solo con JSON: {"ok": true}'
+PING_SCHEMA_SYSTEM = (
+    "Responde solo con un objeto JSON que cumpla el esquema: intent \"conversacion\", status \"ready\", "
+    "todas las entidades en null, missing_entities vacío y reply \"ok\"."
+)
+
+
 def test_connection(config):
     """
     Valida API key + modelo con una petición mínima.
     Retorna dict: ok, provider, model, latency_ms, message, models (opcional).
     """
     started = time.perf_counter()
-    provider = (config.get("provider") or "gemini").lower()
-    api_key = (config.get("api_key") or "").strip()
+    parts = _connection_parts(config)
     model = (config.get("model") or "").strip()
-    timeout = int(config.get("timeout") or DEFAULT_TIMEOUT)
 
-    if not api_key:
+    if not _has_key(parts):
         raise LLMClientError("missing_key")
     if not model:
         raise LLMClientError("missing_model", admin_message=ADMIN_MESSAGES["missing_model"])
 
     try:
-        if provider == "groq":
-            models = list_groq_models(api_key, timeout)
-            _call_groq(
-                {
-                    "api_key": api_key,
-                    "model": model,
-                    "temperature": 0.0,
-                    "timeout": timeout,
-                },
-                'Responde solo con JSON: {"ok": true}',
-                "ping",
-            )
-        else:
-            models = list_gemini_models(api_key, timeout)
+        models = list_models(config)
+        if parts["api_type"] == "gemini":
             ids_plain = {m["id"].replace("models/", "") for m in models}
             if model.replace("models/", "") not in ids_plain:
                 raise LLMClientError(
@@ -321,15 +425,19 @@ def test_connection(config):
                     admin_message=ADMIN_MESSAGES["model_not_found"],
                 )
             _call_gemini(
-                {
-                    "api_key": api_key,
-                    "model": model.replace("models/", ""),
-                    "temperature": 0.0,
-                    "timeout": timeout,
-                },
-                'Responde solo con JSON: {"ok": true}',
+                dict(parts, model=model.replace("models/", ""), temperature=0.0),
+                PING_SYSTEM,
                 "ping",
             )
+        else:
+            ping = dict(parts, model=model, temperature=0.0)
+            if parts["json_mode"] == "json_schema":
+                from .prompt_builder import RESPONSE_SCHEMA
+                raw = _call_openai(ping, PING_SCHEMA_SYSTEM, "hola", response_schema=RESPONSE_SCHEMA)
+            else:
+                raw = _call_openai(ping, PING_SYSTEM, "ping")
+            # Un modelo que no devuelve JSON en el modo elegido no sirve al asistente.
+            _parse_json_response(raw)
     except LLMClientError:
         raise
     except Exception as exc:
@@ -340,7 +448,8 @@ def test_connection(config):
         ) from exc
 
     latency_ms = int((time.perf_counter() - started) * 1000)
-    provider_label = "Groq" if provider == "groq" else "Google Gemini"
+    template = PROVIDER_TEMPLATES.get(parts["provider"]) or {}
+    provider_label = config.get("provider_label") or template.get("name") or parts["provider"]
     return {
         "ok": True,
         "provider": provider_label,
@@ -352,24 +461,20 @@ def test_connection(config):
 
 
 def list_models(config):
-    """Lista modelos disponibles según proveedor."""
-    provider = (config.get("provider") or "gemini").lower()
-    api_key = (config.get("api_key") or "").strip()
-    timeout = int(config.get("timeout") or DEFAULT_TIMEOUT)
-    if not api_key:
+    """Lista los modelos de texto del proveedor (API de Gemini o compatible con OpenAI)."""
+    parts = _connection_parts(config)
+    if not _has_key(parts):
         raise LLMClientError("missing_key")
-    if provider == "groq":
-        return list_groq_models(api_key, timeout)
-    return list_gemini_models(api_key, timeout)
+    if parts["api_type"] == "gemini":
+        return list_gemini_models(parts["api_key"], parts["timeout"])
+    return list_openai_models(parts["base_url"], parts["api_key"], parts["timeout"], parts["provider"])
 
 
 # Fragmentos de ID de modelos que no generan texto (audio, imágenes, embeddings, moderación).
-NON_TEXT_MARKERS = ("tts", "image", "audio", "live", "embedding", "whisper", "guard", "orpheus", "playai")
+NON_TEXT_MARKERS = ("tts", "image", "audio", "live", "embed", "whisper", "guard", "orpheus", "playai",
+                    "moderation", "rerank", "transcribe", "dall-e")
 
-PRICING_URLS = {
-    "gemini": "https://ai.google.dev/gemini-api/docs/pricing",
-    "groq": "https://groq.com/pricing",
-}
+PRICING_URLS = {code: t["pricing_url"] for code, t in PROVIDER_TEMPLATES.items() if t.get("pricing_url")}
 
 # La API no dice si un modelo es gratuito. Estas pistas son solo orientativas
 # (documentación pública / free tier típico) y pueden cambiar.
@@ -436,11 +541,16 @@ def list_gemini_models(api_key, timeout=None):
     return result
 
 
-def list_groq_models(api_key, timeout=None):
-    """Modelos de texto activos de Groq (sin audio ni moderación)."""
+def list_openai_models(base_url, api_key, timeout=None, provider=""):
+    """
+    Modelos de texto de una API compatible con OpenAI (GET {base_url}/models): Groq, OpenAI, Mistral,
+    DeepSeek, OpenRouter, Ollama... Se omiten los inactivos y los que no generan texto.
+    """
     timeout = DEFAULT_TIMEOUT if timeout is None else timeout
-    url = "https://api.groq.com/openai/v1/models"
-    headers = {"Authorization": "Bearer %s" % api_key}
+    if not base_url:
+        raise LLMClientError("generic", admin_message="Indique la URL base de la API del proveedor.")
+    url = base_url.rstrip("/") + "/models"
+    headers = {"Authorization": "Bearer %s" % api_key} if api_key else {}
     data = _http_json_get(url, timeout, headers=headers)
     result = []
     for item in data.get("data") or []:
@@ -449,14 +559,19 @@ def list_groq_models(api_key, timeout=None):
             continue
         result.append({
             "id": mid,
-            "display_name": mid,
-            "description": item.get("owned_by") or "",
-            "input_token_limit": int(item.get("context_window") or 0),
+            "display_name": item.get("name") or mid,
+            "description": (item.get("owned_by") or item.get("description") or "")[:200],
+            "input_token_limit": int(item.get("context_window") or item.get("context_length") or 0),
             "output_token_limit": int(item.get("max_completion_tokens") or 0),
-            "pricing_hint": pricing_hint("groq", mid),
+            "pricing_hint": pricing_hint(provider, mid),
         })
     result.sort(key=lambda m: m["id"])
     return result
+
+
+def list_groq_models(api_key, timeout=None):
+    """Modelos de texto activos de Groq (sin audio ni moderación)."""
+    return list_openai_models(PROVIDER_TEMPLATES["groq"]["base_url"], api_key, timeout, "groq")
 
 
 def suggest_default_model(models, provider="gemini"):
@@ -531,6 +646,12 @@ def _map_http_error(code, err_body=""):
         return LLMClientError("rate_limit")
     if code >= 500:
         return LLMClientError("server")
+    if code in (400, 422):
+        # Petición rechazada: suele ser un parámetro que el modelo no admite (por ejemplo, el modo JSON).
+        return LLMClientError("generic", admin_message=(
+            "El proveedor rechazó la petición (HTTP %s): %s. Revise el modelo o el modo JSON del proveedor."
+            % (code, (err_body or "").strip()[:300])
+        ))
     return LLMClientError(
         "generic",
         admin_message="Error al llamar al proveedor LLM (HTTP %s)." % code,
@@ -598,13 +719,16 @@ def _gemini_usage(data):
     }
 
 
-def _groq_usage(data):
+def _openai_usage(data):
     meta = (data or {}).get("usage") or {}
     return {
         "tokens_prompt": int(meta.get("prompt_tokens") or 0),
         "tokens_output": int(meta.get("completion_tokens") or 0),
         "tokens_thinking": 0,
     }
+
+
+_groq_usage = _openai_usage
 
 
 def _gemini_can_disable_thinking(model):
@@ -650,27 +774,71 @@ def _call_gemini(config, system_prompt, user_message, usage=None, response_schem
         raise LLMClientError("bad_response") from exc
 
 
-def _call_groq(config, system_prompt, user_message, usage=None):
+def to_json_schema(schema):
+    """
+    Convierte el esquema de respuesta (formato de Gemini: tipos en mayúsculas y nullable) a JSON Schema
+    estricto, como lo exigen OpenAI, Mistral o Groq en modo estricto: todas las propiedades requeridas,
+    additionalProperties en false y null como tipo permitido en los campos opcionales.
+    """
+    kind = (schema.get("type") or "").lower()
+    if kind == "object":
+        properties = {key: to_json_schema(value) for key, value in schema.get("properties", {}).items()}
+        result = {"type": "object", "properties": properties, "required": list(properties),
+                  "additionalProperties": False}
+    elif kind == "array":
+        result = {"type": "array", "items": to_json_schema(schema.get("items") or {"type": "STRING"})}
+    else:
+        result = {"type": kind}
+    if "enum" in schema:
+        result["enum"] = list(schema["enum"])
+    if schema.get("nullable"):
+        result["type"] = [result["type"], "null"]
+        if "enum" in result:
+            result["enum"] = result["enum"] + [None]
+    return result
+
+
+def _response_format(json_mode, response_schema):
+    if json_mode == "json_schema" and response_schema:
+        return {"type": "json_schema", "json_schema": {
+            "name": "consulta_erp", "strict": True, "schema": to_json_schema(response_schema),
+        }}
+    if json_mode == "prompt":
+        return None
+    return {"type": "json_object"}
+
+
+def _call_openai(config, system_prompt, user_message, usage=None, response_schema=None):
+    """Chat completions de una API compatible con OpenAI (POST {base_url}/chat/completions)."""
     model = config.get("model") or DEFAULT_GROQ_MODEL
-    url = "https://api.groq.com/openai/v1/chat/completions"
+    base_url = (config.get("base_url") or PROVIDER_TEMPLATES["groq"]["base_url"]).rstrip("/")
+    url = base_url + "/chat/completions"
     payload = {
         "model": model,
         "temperature": config["temperature"],
-        "response_format": {"type": "json_object"},
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_message},
-        ],
     }
-    headers = {
-        "Content-Type": "application/json",
-        "Authorization": "Bearer %s" % config["api_key"],
-    }
+    response_format = _response_format(config.get("json_mode") or "json_object", response_schema)
+    if response_format:
+        payload["response_format"] = response_format
+    payload["messages"] = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": user_message},
+    ]
+    headers = {"Content-Type": "application/json"}
+    if config.get("api_key"):
+        headers["Authorization"] = "Bearer %s" % config["api_key"]
     data = _http_json(url, payload, headers, config["timeout"])
     if usage is not None:
-        usage.update(_groq_usage(data))
+        usage.update(_openai_usage(data))
     try:
         return data["choices"][0]["message"]["content"]
     except (KeyError, IndexError, TypeError) as exc:
-        _logger.error("Respuesta Groq inesperada: %s", data)
+        _logger.error("Respuesta inesperada de %s: %s", base_url, data)
         raise LLMClientError("bad_response") from exc
+
+
+def _call_provider(config, system_prompt, user_message, usage=None, response_schema=None):
+    """Llama al modelo según el tipo de API de su proveedor."""
+    if (config.get("api_type") or "gemini") == "gemini":
+        return _call_gemini(config, system_prompt, user_message, usage=usage, response_schema=response_schema)
+    return _call_openai(config, system_prompt, user_message, usage=usage, response_schema=response_schema)

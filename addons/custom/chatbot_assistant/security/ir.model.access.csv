@@ -11,3 +11,5 @@ access_chatbot_intent_permission_user,chatbot.intent.permission.user,model_chatb
 access_chatbot_intent_permission_manager,chatbot.intent.permission.manager,model_chatbot_intent_permission,group_chatbot_manager,1,1,1,1
 access_chatbot_llm_model_manager,chatbot.llm.model.manager,model_chatbot_llm_model,group_chatbot_manager,1,1,1,1
 access_chatbot_llm_model_system,chatbot.llm.model.system,model_chatbot_llm_model,base.group_system,1,1,1,1
+access_chatbot_llm_provider_manager,chatbot.llm.provider.manager,model_chatbot_llm_provider,group_chatbot_manager,1,1,1,1
+access_chatbot_llm_provider_system,chatbot.llm.provider.system,model_chatbot_llm_provider,base.group_system,1,1,1,1
