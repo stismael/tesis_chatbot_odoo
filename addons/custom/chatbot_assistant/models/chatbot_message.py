@@ -9,6 +9,7 @@ class ChatbotMessage(models.Model):
 
     session_id = fields.Many2one(
         "chatbot.session",
+        string="Sesión",
         required=True,
         ondelete="cascade",
         index=True,
@@ -19,9 +20,10 @@ class ChatbotMessage(models.Model):
             ("assistant", "Asistente"),
             ("system", "Sistema"),
         ],
+        string="Rol",
         required=True,
         default="user",
     )
-    body = fields.Text(required=True)
-    intent = fields.Char()
-    status = fields.Char()
+    body = fields.Text(string="Mensaje", required=True)
+    intent = fields.Char(string="Intención")
+    status = fields.Char(string="Estado")

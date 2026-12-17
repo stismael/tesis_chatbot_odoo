@@ -8,7 +8,7 @@
                   decoration-danger="outcome in ('llm_unavailable', 'internal_error')"
                   decoration-warning="outcome in ('llm_bad_output', 'forbidden')"
                   decoration-muted="outcome == 'rejected'">
-                <field name="create_date"/>
+                <field name="create_date" string="Fecha"/>
                 <field name="name"/>
                 <field name="user_id"/>
                 <field name="intent" optional="show"/>

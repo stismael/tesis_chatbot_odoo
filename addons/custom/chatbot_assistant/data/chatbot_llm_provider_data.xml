@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo noupdate="1">
     <!-- Proveedores iniciales (los de la evaluación de la tesis). La API key se agrega en el menú
-         Chatbot → Proveedores de IA, donde también se pueden crear otros proveedores. -->
+         Chatbot → Configuración → Proveedores de IA, donde también se pueden crear otros proveedores. -->
     <record id="llm_provider_gemini" model="chatbot.llm.provider" forcecreate="0">
         <field name="name">Google Gemini</field>
         <field name="code">gemini</field>

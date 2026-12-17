@@ -10,7 +10,7 @@
                 <field name="state"/>
                 <field name="last_intent"/>
                 <field name="last_status"/>
-                <field name="write_date"/>
+                <field name="write_date" string="Última actividad"/>
             </list>
         </field>
     </record>
@@ -62,7 +62,7 @@
                                     <field name="body"/>
                                     <field name="intent"/>
                                     <field name="status"/>
-                                    <field name="create_date"/>
+                                    <field name="create_date" string="Fecha"/>
                                 </list>
                                 <form>
                                     <group>

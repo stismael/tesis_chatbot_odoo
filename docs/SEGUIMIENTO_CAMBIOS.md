@@ -38,7 +38,8 @@ Los cambios pendientes en el **documento de la tesis** están en
 | `docs/capturas-tesis` | Capturas reales del prototipo para la tesis | Fusionada en `main` (PR #24) |
 | `docs/mejora-nombre-asistente` | Mejora futura registrada: nombre del asistente configurable | Fusionada en `main` (PR #25) |
 | `feature/proveedores-ia-configurables` | Sprint 10: proveedores de IA configurables (observación del tribunal) | Fusionada en `main` (PR #26) |
-| `docs/manual-proveedores-ia` | Manual con capturas: añadir proveedores y elegir principal y respaldo | PR #27 |
+| `docs/manual-proveedores-ia` | Manual con capturas: añadir proveedores y elegir principal y respaldo | Fusionada en `main` (PR #27) |
+| `feature/menus-chatbot-organizados` | Menús del chatbot agrupados (Consultas, Reportes, Configuración) | PR #28 |
 
 Las ramas siguientes se crean una por paso del **plan de avance** (abajo).
 
@@ -49,8 +50,20 @@ Las ramas siguientes se crean una por paso del **plan de avance** (abajo).
 Cada vez que se aprueba y fusiona un PR en `main` se agrega aquí una entrada con **qué se hizo**,
 **dónde** (archivos) y **para qué**. Las entradas van de la más reciente a la más antigua.
 
+### PR #28 · Menús del chatbot agrupados
+- **Rama:** `feature/menus-chatbot-organizados` · **Versión del módulo:** 18.0.1.15.1
+
+| Qué se hizo | Dónde | Para qué |
+|---|---|---|
+| Los siete menús sueltos de la barra se agrupan como en las aplicaciones estándar de Odoo: **Consultas** (Sesiones, Auditoría), **Reportes** (Métricas) y **Configuración** (Ajustes; Inteligencia artificial: Proveedores de IA y Modelos de IA; Seguridad: Permisos por consulta). Se conservan los identificadores de los menús | `views/menus.xml` | Una barra más ordenada: lo de uso diario a la izquierda y la configuración junta |
+| Etiquetas en español en Sesiones y Mensajes (antes «Name», «State», «Last Intent»…) y «Fecha» en Auditoría | `models/chatbot_session.py`, `models/chatbot_message.py`, `views/chatbot_session_views.xml`, `views/chatbot_query_log_views.xml` | Interfaz completa en español |
+| Rutas de menú actualizadas en mensajes, ayudas y documentación; manual con las capturas rehechas y la nueva sección de menús | `models/res_config_settings.py`, vistas, `README.md`, `docs/CHATBOT_ASSISTANT.md`, `docs/MANUAL_PROVEEDORES_IA.*`, `docs/manual_proveedores/` | Que las instrucciones coincidan con la pantalla |
+
+Pruebas: 153 en Odoo y las unitarias en verde.
+
 ### PR #27 · Manual de proveedores de IA con capturas
 - **Rama:** `docs/manual-proveedores-ia` · **Versión del módulo:** sin cambios (solo documentación)
+- **Estado:** fusionado el 2026-12-17, con las pruebas de GitHub Actions en verde.
 
 | Qué se hizo | Dónde | Para qué |
 |---|---|---|

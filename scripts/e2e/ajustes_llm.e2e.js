@@ -1,6 +1,6 @@
 // NOTA: esta prueba de extremo a extremo corresponde a las versiones hasta 18.0.1.14.0, cuando la API key se
 // pegaba en Ajustes. Desde la 18.0.1.15.0 (sprint 10, proveedores de IA configurables) la clave se guarda en
-// Chatbot → Proveedores de IA; ese comportamiento lo cubren las pruebas de Odoo (tests/test_providers.py,
+// Chatbot → Configuración → Proveedores de IA; ese comportamiento lo cubren las pruebas de Odoo (tests/test_providers.py,
 // tests/test_model_selection.py y tests/test_fallback.py).
 /**
  * Prueba de extremo a extremo de Ajustes del chatbot (Odoo 18 + Chromium con Playwright).

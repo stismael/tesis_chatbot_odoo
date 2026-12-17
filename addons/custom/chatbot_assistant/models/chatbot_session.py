@@ -10,7 +10,7 @@ class ChatbotSession(models.Model):
     _description = "Sesión del asistente conversacional"
     _order = "write_date desc, id desc"
 
-    name = fields.Char(required=True, default=lambda self: _("Nueva consulta"))
+    name = fields.Char(string="Nombre", required=True, default=lambda self: _("Nueva consulta"))
     user_id = fields.Many2one(
         "res.users",
         string="Usuario",
@@ -23,6 +23,7 @@ class ChatbotSession(models.Model):
             ("open", "Abierta"),
             ("closed", "Cerrada"),
         ],
+        string="Estado",
         default="open",
         required=True,
     )
@@ -35,10 +36,10 @@ class ChatbotSession(models.Model):
         index=True,
         help="Canal DM usado cuando el asistente opera dentro de Discuss.",
     )
-    pending_intent = fields.Char()
-    pending_entities_json = fields.Text(default="{}")
-    last_intent = fields.Char(readonly=True)
-    last_status = fields.Char(readonly=True)
+    pending_intent = fields.Char(string="Intención pendiente")
+    pending_entities_json = fields.Text(string="Entidades pendientes (JSON)", default="{}")
+    last_intent = fields.Char(string="Última intención", readonly=True)
+    last_status = fields.Char(string="Último estado", readonly=True)
 
     def action_send_message(self):
         self.ensure_one()

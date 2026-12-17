@@ -1,7 +1,7 @@
 # Manual: proveedores de IA del asistente
 
 Cómo añadir un proveedor de IA y elegir el modelo **principal** y el de **respaldo** del Asistente ERP, sin
-modificar el código. Corresponde al Sprint 10 (módulo `chatbot_assistant` 18.0.1.15.0).
+modificar el código. Corresponde al Sprint 10 (módulo `chatbot_assistant` 18.0.1.15.1 o superior).
 
 Versión para imprimir: [MANUAL_PROVEEDORES_IA.pdf](MANUAL_PROVEEDORES_IA.pdf).
 
@@ -31,10 +31,20 @@ Google Gemini (17/12/2026). Las API keys se ven ocultas (puntos); las de las cap
 
 ---
 
-## 2. Abrir Proveedores de IA
+## 2. Menús del chatbot y Proveedores de IA
 
-Menú **Chatbot → Proveedores de IA**. Al instalar el módulo ya existen **Google Gemini** y **Groq**. Las filas en
-amarillo son proveedores que todavía no tienen API key.
+La aplicación **Chatbot** agrupa sus opciones en tres menús, como las aplicaciones estándar de Odoo:
+
+| Menú | Opciones |
+|---|---|
+| Consultas | Sesiones · Auditoría |
+| Reportes | Métricas |
+| Configuración | Ajustes · Inteligencia artificial (Proveedores de IA, Modelos de IA) · Seguridad (Permisos por consulta) |
+
+![Menú Configuración del chatbot](manual_proveedores/00c_menu_configuracion.png)
+
+Abra **Chatbot → Configuración → Proveedores de IA**. Al instalar el módulo ya existen **Google Gemini** y
+**Groq**. Las filas en amarillo son proveedores que todavía no tienen API key.
 
 ![Lista de proveedores sin API key](manual_proveedores/01_lista_proveedores.png)
 
@@ -109,7 +119,7 @@ Notas:
 
 ## 5. Elegir el modelo principal y el de respaldo
 
-Menú **Chatbot → Ajustes**.
+Menú **Chatbot → Configuración → Ajustes**.
 
 ### 5.1 Modelo principal
 
@@ -153,7 +163,7 @@ pregunta.
 
 ![Consultas respondidas con Groq como modelo principal](manual_proveedores/10_chat.png)
 
-En **Chatbot → Auditoría**, cada consulta muestra el **Proveedor** y el **Modelo** que respondió, y si respondió el
+En **Chatbot → Consultas → Auditoría**, cada consulta muestra el **Proveedor** y el **Modelo** que respondió, y si respondió el
 respaldo.
 
 ![Auditoría de una consulta: proveedor groq y modelo openai/gpt-oss-120b](manual_proveedores/11_auditoria_consulta.png)
@@ -168,7 +178,7 @@ Un proveedor elegido en Ajustes **no se puede archivar ni eliminar**. Primero ha
 
 | Mensaje | Qué hacer |
 |---|---|
-| «Falta la API Key de … Agréguela en Chatbot → Proveedores de IA.» | Abra el proveedor y pegue su clave. |
+| «Falta la API Key de … Agréguela en Chatbot → Configuración → Proveedores de IA.» | Abra el proveedor y pegue su clave. |
 | «Esa API Key parece de Google Gemini…» (o de Groq) | La clave es de otro proveedor; pegue la correcta. |
 | «La URL de … debe usar https» | Use la URL `https://` del proveedor (http solo para modelos locales). |
 | «API Key inválida o sin permiso (401/403)» | Revise o regenere la clave en la web del proveedor. |
