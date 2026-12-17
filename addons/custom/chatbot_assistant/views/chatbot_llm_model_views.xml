@@ -48,7 +48,7 @@
         <field name="context">{'search_default_available': 1, 'search_default_group_provider': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Sin modelos en el catálogo</p>
-            <p>En Chatbot → Proveedores de IA, abra un proveedor con su API Key y pulse «Actualizar modelos».
+            <p>En Chatbot → Configuración → Proveedores de IA, abra un proveedor con su API Key y pulse «Actualizar modelos».
                La columna «Precio» es una estimación: la API no informa si el modelo es gratuito.</p>
         </field>
     </record>

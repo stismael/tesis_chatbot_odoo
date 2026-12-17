@@ -21,7 +21,7 @@ Arquitectura: **NL → JSON (LLM) → validación → handler ORM → respuesta 
 
 - Sin RAG, sin SQL libre.
 - Memoria corta de sesión (2–3 turnos) para aclaraciones.
-- API key de cada proveedor en **Chatbot → Proveedores de IA**, no en `.env`.
+- API key de cada proveedor en **Chatbot → Configuración → Proveedores de IA**, no en `.env`.
 
 ## Instalación
 
@@ -38,12 +38,12 @@ Dependencias: `contacts`, `product`, `sale_management`, `stock`, `account`, `mai
 
 1. Obtenga una API key del proveedor (por ejemplo, gratuita en [Google AI Studio](https://aistudio.google.com/apikey)
    o en console.groq.com).
-2. En Odoo: **Chatbot → Proveedores de IA**. Gemini y Groq ya están creados; para otro proveedor pulse **Nuevo** y
+2. En Odoo: **Chatbot → Configuración → Proveedores de IA**. Gemini y Groq ya están creados; para otro proveedor pulse **Nuevo** y
    elija su plantilla (OpenAI, Mistral, DeepSeek, OpenRouter, Ollama local u «Otro compatible con OpenAI»), que
    completa la URL, el tipo de API y el modo JSON.
 3. Pegue la API Key, guarde y pulse **Actualizar modelos** y **Probar conexión** (comprueba la clave y que el modelo
    responda en JSON).
-4. En **Chatbot → Ajustes** elija el proveedor y el modelo principal y, si quiere, el modelo de respaldo (de otro
+4. En **Chatbot → Configuración → Ajustes** elija el proveedor y el modelo principal y, si quiere, el modelo de respaldo (de otro
    proveedor). Temperature recomendada: `0.1`. Al guardar se prueba la conexión del modelo que cambió.
 
 Guía paso a paso con capturas: [MANUAL_PROVEEDORES_IA.md](MANUAL_PROVEEDORES_IA.md).
@@ -63,7 +63,7 @@ Errores controlados que verá el usuario (no se queda colgado):
 
 No hace falta un menú especial para chatear.
 
-1. Configure el proveedor en **Chatbot → Proveedores de IA** y el modelo en **Chatbot → Ajustes** (solo administradores).
+1. Configure el proveedor en **Chatbot → Configuración → Proveedores de IA** y el modelo en **Chatbot → Configuración → Ajustes** (solo administradores).
 2. Abra **Discuss**.
 3. En **Direct Messages** verá **Asistente ERP** (se crea solo al iniciar sesión, como OdooBot).
 4. Escriba la pregunta y envíe.

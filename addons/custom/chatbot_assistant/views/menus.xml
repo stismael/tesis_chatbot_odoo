@@ -1,57 +1,96 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- Acceso principal: Discuss (DM Asistente ERP). Este menú es solo admin. -->
+    <!-- Acceso principal: Discuss (DM Asistente ERP). Este menú es solo para administradores.
+         Organización (como las aplicaciones estándar de Odoo):
+           Consultas      → Sesiones, Auditoría
+           Reportes       → Métricas
+           Configuración  → Ajustes
+                            Inteligencia artificial: Proveedores de IA, Modelos de IA
+                            Seguridad: Permisos por consulta -->
     <menuitem id="menu_chatbot_root"
               name="Chatbot"
               sequence="90"
               groups="chatbot_assistant.group_chatbot_manager"/>
 
+    <!-- Consultas -->
+    <menuitem id="menu_chatbot_queries"
+              name="Consultas"
+              parent="menu_chatbot_root"
+              sequence="10"
+              groups="chatbot_assistant.group_chatbot_manager"/>
+
     <menuitem id="menu_chatbot_sessions"
               name="Sesiones"
-              parent="menu_chatbot_root"
+              parent="menu_chatbot_queries"
               action="action_chatbot_session"
-              sequence="20"
+              sequence="10"
               groups="chatbot_assistant.group_chatbot_manager"/>
 
     <menuitem id="menu_chatbot_logs"
               name="Auditoría"
-              parent="menu_chatbot_root"
+              parent="menu_chatbot_queries"
               action="action_chatbot_query_log"
-              sequence="30"
+              sequence="20"
+              groups="chatbot_assistant.group_chatbot_manager"/>
+
+    <!-- Reportes -->
+    <menuitem id="menu_chatbot_reporting"
+              name="Reportes"
+              parent="menu_chatbot_root"
+              sequence="20"
               groups="chatbot_assistant.group_chatbot_manager"/>
 
     <menuitem id="menu_chatbot_metrics"
               name="Métricas"
-              parent="menu_chatbot_root"
+              parent="menu_chatbot_reporting"
               action="action_chatbot_query_log_metrics"
-              sequence="25"
+              sequence="10"
               groups="chatbot_assistant.group_chatbot_manager"/>
 
-    <menuitem id="menu_chatbot_intent_permissions"
-              name="Permisos por consulta"
+    <!-- Configuración -->
+    <menuitem id="menu_chatbot_configuration"
+              name="Configuración"
               parent="menu_chatbot_root"
-              action="action_chatbot_intent_permission"
-              sequence="80"
-              groups="chatbot_assistant.group_chatbot_manager"/>
-
-    <menuitem id="menu_chatbot_llm_providers"
-              name="Proveedores de IA"
-              parent="menu_chatbot_root"
-              action="action_chatbot_llm_provider"
-              sequence="84"
-              groups="chatbot_assistant.group_chatbot_manager"/>
-
-    <menuitem id="menu_chatbot_llm_models"
-              name="Modelos de IA"
-              parent="menu_chatbot_root"
-              action="action_chatbot_llm_model"
-              sequence="85"
+              sequence="90"
               groups="chatbot_assistant.group_chatbot_manager"/>
 
     <menuitem id="menu_chatbot_config"
               name="Ajustes"
-              parent="menu_chatbot_root"
+              parent="menu_chatbot_configuration"
               action="action_chatbot_config_settings"
-              sequence="90"
+              sequence="10"
+              groups="chatbot_assistant.group_chatbot_manager"/>
+
+    <menuitem id="menu_chatbot_ai"
+              name="Inteligencia artificial"
+              parent="menu_chatbot_configuration"
+              sequence="20"
+              groups="chatbot_assistant.group_chatbot_manager"/>
+
+    <menuitem id="menu_chatbot_llm_providers"
+              name="Proveedores de IA"
+              parent="menu_chatbot_ai"
+              action="action_chatbot_llm_provider"
+              sequence="10"
+              groups="chatbot_assistant.group_chatbot_manager"/>
+
+    <menuitem id="menu_chatbot_llm_models"
+              name="Modelos de IA"
+              parent="menu_chatbot_ai"
+              action="action_chatbot_llm_model"
+              sequence="20"
+              groups="chatbot_assistant.group_chatbot_manager"/>
+
+    <menuitem id="menu_chatbot_security"
+              name="Seguridad"
+              parent="menu_chatbot_configuration"
+              sequence="30"
+              groups="chatbot_assistant.group_chatbot_manager"/>
+
+    <menuitem id="menu_chatbot_intent_permissions"
+              name="Permisos por consulta"
+              parent="menu_chatbot_security"
+              action="action_chatbot_intent_permission"
+              sequence="10"
               groups="chatbot_assistant.group_chatbot_manager"/>
 </odoo>

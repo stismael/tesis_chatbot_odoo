@@ -13,7 +13,7 @@
                             <field name="chatbot_active"/>
                         </setting>
                         <setting string="Proveedor"
-                                 help="Proveedores configurados en Chatbot → Proveedores de IA, donde se agregan otros (OpenAI, Mistral, DeepSeek, OpenRouter, Ollama…) y se guarda la API Key de cada uno.">
+                                 help="Proveedores configurados en Chatbot → Configuración → Proveedores de IA, donde se agregan otros (OpenAI, Mistral, DeepSeek, OpenRouter, Ollama…) y se guarda la API Key de cada uno.">
                             <field name="chatbot_provider"/>
                             <div class="text-muted small mt4">
                                 <field name="chatbot_provider_key_status" class="d-inline"/>

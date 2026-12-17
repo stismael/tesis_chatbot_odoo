@@ -259,7 +259,7 @@ class ResConfigSettings(models.TransientModel):
     def _chatbot_check_key(self, config, label=""):
         if not llm_client._has_key(config):
             raise UserError(_(
-                "Falta la API Key de %(provider)s%(label)s. Agréguela en Chatbot → Proveedores de IA."
+                "Falta la API Key de %(provider)s%(label)s. Agréguela en Chatbot → Configuración → Proveedores de IA."
             ) % {"provider": config.get("provider_label") or config["provider"], "label": label})
 
     # ------------------------------------------------------------------ botones
@@ -445,7 +445,7 @@ class ResConfigSettings(models.TransientModel):
         if not llm_client._has_key(config):
             raise UserError(_(
                 "No se guardó la configuración: falta la API Key de %(provider)s%(label)s. "
-                "Agréguela en Chatbot → Proveedores de IA."
+                "Agréguela en Chatbot → Configuración → Proveedores de IA."
             ) % {"provider": provider_label, "label": label})
         return config
 
