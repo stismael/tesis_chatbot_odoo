@@ -46,6 +46,8 @@ Dependencias: `contacts`, `product`, `sale_management`, `stock`, `account`, `mai
 4. En **Chatbot → Ajustes** elija el proveedor y el modelo principal y, si quiere, el modelo de respaldo (de otro
    proveedor). Temperature recomendada: `0.1`. Al guardar se prueba la conexión del modelo que cambió.
 
+Guía paso a paso con capturas: [MANUAL_PROVEEDORES_IA.md](MANUAL_PROVEEDORES_IA.md).
+
 Un modelo nuevo conviene evaluarlo con el conjunto de consultas (`scripts/chatbot_eval_runner.py`) antes de usarlo
 en producción: los resultados del Capítulo 5 corresponden a los cinco modelos evaluados.
 
