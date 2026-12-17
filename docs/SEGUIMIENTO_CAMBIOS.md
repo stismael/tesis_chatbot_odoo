@@ -37,7 +37,8 @@ Los cambios pendientes en el **documento de la tesis** están en
 | `feature/evaluacion-completa` | Evaluación completa de los cinco modelos (Capítulo 5) | Fusionada en `main` (PR #23) |
 | `docs/capturas-tesis` | Capturas reales del prototipo para la tesis | Fusionada en `main` (PR #24) |
 | `docs/mejora-nombre-asistente` | Mejora futura registrada: nombre del asistente configurable | Fusionada en `main` (PR #25) |
-| `feature/proveedores-ia-configurables` | Sprint 10: proveedores de IA configurables (observación del tribunal) | PR #26 |
+| `feature/proveedores-ia-configurables` | Sprint 10: proveedores de IA configurables (observación del tribunal) | Fusionada en `main` (PR #26) |
+| `docs/manual-proveedores-ia` | Manual con capturas: añadir proveedores y elegir principal y respaldo | PR #27 |
 
 Las ramas siguientes se crean una por paso del **plan de avance** (abajo).
 
@@ -48,11 +49,19 @@ Las ramas siguientes se crean una por paso del **plan de avance** (abajo).
 Cada vez que se aprueba y fusiona un PR en `main` se agrega aquí una entrada con **qué se hizo**,
 **dónde** (archivos) y **para qué**. Las entradas van de la más reciente a la más antigua.
 
+### PR #27 · Manual de proveedores de IA con capturas
+- **Rama:** `docs/manual-proveedores-ia` · **Versión del módulo:** sin cambios (solo documentación)
+
+| Qué se hizo | Dónde | Para qué |
+|---|---|---|
+| Manual paso a paso: configurar un proveedor (API key, actualizar modelos, probar conexión), añadir uno nuevo con plantilla, elegir principal y respaldo en Ajustes, comprobar en el chat y la auditoría, protecciones, mensajes frecuentes y cómo actualizar el ambiente local | `docs/MANUAL_PROVEEDORES_IA.md` y su versión PDF | Que el administrador de la empresa configure la IA sin un técnico |
+| 12 capturas de Odoo 18 en español con la base sintética y las APIs reales de Groq y Gemini (17/12/2026) | `docs/manual_proveedores/` | Ilustrar el manual y poder usarlas en la tesis (Sprint 10) |
+
 ### PR #26 · Sprint 10: proveedores de IA configurables
 - **Rama:** `feature/proveedores-ia-configurables` · **Versión del módulo:** 18.0.1.15.0
 - **Origen:** observación del tribunal en la presentación de avances: la empresa debe poder cambiar de
   proveedor o de modelo de IA sin contratar a un técnico, tener varios proveedores y elegir cuáles dos usa.
-- **Estado:** abierto; se fusiona cuando las pruebas de GitHub Actions estén en verde.
+- **Estado:** fusionado el 2026-12-14, con las pruebas de GitHub Actions en verde.
 
 | Qué se hizo | Dónde | Para qué |
 |---|---|---|
